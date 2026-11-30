@@ -4,7 +4,7 @@ import { AppDispatch } from "@/features/Store";
 import { rangePresets } from "@/utils/rangePresets";
 import { showToast } from "@/utils/toasterContext";
 import LoadingButton from "@mui/lab/LoadingButton";
-import { Card, Typography } from "@mui/material";
+import { Typography } from "@mui/material";
 import { DatePicker } from "antd";
 import dayjs, { Dayjs } from "dayjs";
 import React, { useState } from "react";
@@ -29,7 +29,7 @@ const R12Report: React.FC = () => {
 
   const downloadReport = () => {
     if (!date.from || !date.to)
-      return showToast("Please select location and date range", "error");
+      return showToast("Please select a date range", "error");
     const reportPayload = {
       from: date.from?.format("YYYY-MM-DD"),
       to: date.to?.format("YYYY-MM-DD"),
@@ -42,43 +42,57 @@ const R12Report: React.FC = () => {
   };
 
   return (
-    <div className="flex items-center justify-center h-full bg-white">
-      <Card
-        elevation={1}
-        className="p-[20px] flex flex-col gap-[20px] w-[400px]"
-      >
-        <div className="mb-[20px] text-center">
-          <Typography variant="h1" fontSize={20} fontWeight={500}>
-            Download R12 Report
-          </Typography>
+    <div className="h-full bg-slate-50 flex items-center justify-center p-[16px] overflow-y-auto">
+      <div className="w-full max-w-[460px] bg-white border border-neutral-200 rounded-lg shadow-sm overflow-hidden">
+        <div className="flex items-center gap-[12px] px-[20px] h-[64px] border-b border-neutral-200 bg-neutral-50">
+          <div className="h-[36px] w-[36px] rounded-md bg-cyan-100 text-cyan-700 flex items-center justify-center text-[13px] font-bold">
+            R12
+          </div>
+          <div className="min-w-0">
+            <Typography component="h1" fontSize={16} fontWeight={600} className="text-slate-700 leading-tight">
+              TRC Assembly Report
+            </Typography>
+            <Typography fontSize={12} className="text-slate-500">
+              Part code consumption at TRC and Assembly
+            </Typography>
+          </div>
         </div>
-        <Typography
-          variant="h3"
-          fontSize={14}
-          fontWeight={400}
-          className="text-center"
-        >
-         This report contains the part code consumption at the TRC and Assembly locations
-        </Typography>
-        <RangePicker
-          className="w-full h-[50px] border-[2px] rounded-sm "
-          presets={rangePresets}
-          onChange={handleDateChange}
-          disabledDate={(current) => current && current > dayjs()}
-          placeholder={["Start date", "End Date"]}
-          value={date.from && date.to ? [date.from, date.to] : null} // Set value based on `from` and `to`
-          format="DD/MM/YYYY" // Update with your desired format
-        />
-        <LoadingButton
-          disabled={!date.from || !date.to}
-          loading={r12ReportLoading}
-          onClick={downloadReport}
-          variant="contained"
-          startIcon={<Icons.download fontSize="small" />}
-        >
-          Download
-        </LoadingButton>
-      </Card>
+
+        <div className="px-[20px] py-[20px] flex flex-col gap-[18px]">
+          <div className="flex flex-col gap-[6px]">
+            <label className="text-[12px] font-semibold uppercase tracking-wide text-slate-500">
+              Date Range <span className="text-red-500">*</span>
+            </label>
+            <RangePicker
+              className="w-full h-[40px]"
+              presets={rangePresets}
+              onChange={handleDateChange}
+              disabledDate={(current) => current && current > dayjs()}
+              placeholder={["Start date", "End date"]}
+              value={date.from && date.to ? [date.from, date.to] : null}
+              format="DD/MM/YYYY"
+            />
+            <span className="text-[12px] text-slate-500">
+              Contains part code consumption at the TRC and Assembly locations.
+            </span>
+          </div>
+        </div>
+
+        <div className="h-[60px] flex items-center justify-between gap-[10px] px-[20px] border-t border-neutral-200 bg-neutral-50">
+          <span className="text-[12px] text-slate-500">The file opens in a new tab</span>
+          <LoadingButton
+            disabled={!date.from || !date.to}
+            loading={r12ReportLoading}
+            loadingPosition="start"
+            onClick={downloadReport}
+            variant="contained"
+            disableElevation
+            startIcon={<Icons.download fontSize="small" />}
+          >
+            Download
+          </LoadingButton>
+        </div>
+      </div>
     </div>
   );
 };

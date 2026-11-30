@@ -7,17 +7,16 @@ import { getr6Report } from "@/features/report/report/reportSlice";
 import { AgGridReact } from "@ag-grid-community/react";
 import LoadingButton from "@mui/lab/LoadingButton";
 import SearchIcon from "@mui/icons-material/Search";
-import { FormControl, MenuItem, Select, TextField } from "@mui/material";
+import { MenuItem, Select, TextField } from "@mui/material";
 import { showToast } from "@/utils/toasterContext";
 import { Icons } from "@/components/icons";
 import MuiTooltip from "@/components/reusable/MuiTooltip";
+import ReportSidePanel, { ReportField } from "@/components/report/ReportSidePanel";
 import R6reportTable from "@/table/report/R6reportTable";
 import { rangePresets } from "@/utils/rangePresets";
-import { Button } from "@/components/ui/button";
 import { useSocketContext } from "@/components/context/SocketContext";
 
 const R6Report: React.FC = () => {
-  const [colapse, setcolapse] = useState<boolean>(false);
   const [type, setType] = useState<string>("min");
   const [moduleType, setModuleType] = useState<string>("STORE-INWARD");
   const [min, setMin] = useState<string>("");
@@ -108,213 +107,139 @@ module: moduleType
     }
   };
 
+  const canSearch = type === "min" ? !!min : !!date.from && !!date.to;
+  const downloadDisabled = type === "min" ? !r6Report || !min : !isConnected || !date.from || !date.to;
+  const handleSearch = () => {
+    if (type === "date") {
+      if (!date.from || !date.to) {
+        showToast("Please select date range", "error");
+        return;
+      }
+      dispatch(
+        getr6Report({
+          type: "DATE",
+          from: dayjs(date.from).format("DD-MM-YYYY"),
+          to: dayjs(date.to).format("DD-MM-YYYY"),
+          data: "",
+          page: 1,
+          limit: pageSize,
+          module: moduleType,
+        })
+      );
+    } else if (type === "min") {
+      if (!min) {
+        showToast("Please enter MIN", "error");
+        return;
+      }
+      dispatch(
+        getr6Report({
+          type: "MINNO",
+          data: min,
+          from: "",
+          to: "",
+          page: 1,
+          limit: pageSize,
+          module: moduleType,
+        })
+      );
+    }
+  };
+
   return (
     <>
-      <div className="h-[calc(100vh-100px)] flex bg-white relative">
-        <div
-          className={`transition-all flex flex-col gap-[10px] h-[calc(100vh-100px)]  border-r border-neutral-300   ${
-            colapse ? "min-w-0 max-w-0" : "min-w-[400px] max-w-[400px] "
-          }`}
-        >
-          <div
-            className={`transition-all ${
-              colapse ? "left-0" : "left-[400px]"
-            } w-[16px] p-0  h-full top-0 bottom-0 absolute rounded-none  text-slate-600 z-[10] flex items-center justify-center`}
-          >
-            <Button
-              onClick={() => setcolapse(!colapse)}
-              className={`transition-all w-[16px] p-0 py-[35px] bg-neutral-200  rounded-none hover:bg-neutral-300/50 text-slate-600 hover:h-full shadow-sm shadow-neutral-400 duration-300   `}
-            >
-              {colapse ? (
-                <Icons.right fontSize="small" />
-              ) : (
-                <Icons.left fontSize="small" />
-              )}
-            </Button>
-          </div>
-          <div className="flex flex-col   gap-[20px] p-[20px]   mt-[20px] overflow-hidden">
-            <FormControl fullWidth>
-              <div className="mb-2">Inward Type</div>
-                  <Select
-                    value={moduleType}
-                    defaultValue="module Type"
-                    onChange={(e) => setModuleType(e.target.value)}
+      <div className="bg-white h-[calc(100vh-100px)] flex overflow-hidden">
+        <ReportSidePanel
+          code="R6"
+          title="Raw MIN Report"
+          subtitle="Search raw material inwards by MIN or date"
+          railActions={[
+            { label: "Search", icon: <SearchIcon fontSize="small" />, onClick: handleSearch, disabled: !canSearch, loading: r6ReportLoading },
+            { label: "Download", icon: <Icons.download fontSize="small" />, onClick: onBtExport, disabled: downloadDisabled },
+          ]}
+          footer={
+            <>
+              <MuiTooltip title={isConnected ? "Download full report as Excel" : "Download unavailable: not connected"} placement="top">
+                <span>
+                  <LoadingButton
+                    variant="outlined"
+                    disabled={downloadDisabled}
+                    onClick={() => onBtExport()}
+                    startIcon={<Icons.download fontSize="small" />}
                   >
-                    {[
-                      { value: "STORE-INWARD", label: "Store", isDisabled: false },
-                      { value: "OTHERS", label: "Others", isDisabled: false },
-                     
-                    ].map((item) => (
-                      <MenuItem
-                        disabled={item.isDisabled}
-                        value={item.value}
-                        key={item.value}
-                      >
-                        {item.label}
-                      </MenuItem>
-                    ))}
-                  </Select>
-                </FormControl>
-            <FormControl fullWidth>
-              <div className="mb-2">Search Type</div>
-              <Select
-                value={type}
-                defaultValue="min"
-                onChange={(e) => setType(e.target.value)}
+                    Download
+                  </LoadingButton>
+                </span>
+              </MuiTooltip>
+              <LoadingButton
+                loadingPosition="start"
+                loading={r6ReportLoading}
+                disabled={!canSearch}
+                variant="contained"
+                disableElevation
+                startIcon={<SearchIcon fontSize="small" />}
+                onClick={handleSearch}
               >
-                {[
-                  { value: "min", label: "MIN", isDisabled: false },
-                  { value: "date", label: "Date", isDisabled: false },
-                  { value: "serial", label: "Serial", isDisabled: true },
-                  { value: "sim", label: "SIM Availibility", isDisabled: true },
-                  { value: "docType", label: "Doc Type", isDisabled: true },
-                  { value: "sku", label: "SKU", isDisabled: true },
-                ].map((item) => (
-                  <MenuItem
-                    disabled={item.isDisabled}
-                    value={item.value}
-                    key={item.value}
-                  >
-                    {item.label}
-                  </MenuItem>
-                ))}
-              </Select>
-            </FormControl>
-            
-            {type === "date" ? (
-              <div>
-                <RangePicker
-                  required
-                  placement="bottomRight"
-                  className="w-full h-[50px] border-[2px] rounded-sm"
-                  format="DD-MM-YYYY"
-                  disabledDate={(current) => current && current > dayjs()}
-                  placeholder={["Start date", "End Date"]}
-                  value={date.from && date.to ? [date.from, date.to] : null}
-                  onChange={(range: [Dayjs | null, Dayjs | null] | null) => {
-                    if (range) {
-                      setDate({ from: range[0], to: range[1] });
-                    } else {
-                      setDate({ from: null, to: null });
-                    }
-                  }}
-                  presets={rangePresets}
-                />
-                
-                {(date.from || date.to) && (
-                  <div className="flex justify-between mt-[20px]">
-                    <LoadingButton
-                      loadingPosition="start"
-                      onClick={() => {
-                        if (!date.from || !date.to) {
-                          showToast("Please select date range", "error");
-                        } else {
-                          dispatch(
-                            getr6Report({
-                              type: "DATE",
-                              from: dayjs(date.from).format("DD-MM-YYYY"),
-                              to: dayjs(date.to).format("DD-MM-YYYY"),
-                              data: "",
-                              page: 1,
-                              limit: pageSize,
-                              module: moduleType,
-                            })
-                          );
-                        }
-                      }}
-                      variant="contained"
-                      loading={r6ReportLoading}
-                      disabled={!date || r6ReportLoading}
-                      startIcon={<SearchIcon fontSize="small" />}
-                    >
-                      Search
-                    </LoadingButton>
-                    <MuiTooltip title="Download" placement="right">
-                      <LoadingButton
-                        disabled={!isConnected}
-                        variant="contained"
-                        color="primary"
-                        style={{
-                          borderRadius: "50%",
-                          width: 40,
-                          height: 40,
-                          minWidth: 0,
-                          padding: 0,
-                        }}
-                        onClick={() => onBtExport()}
-                        size="small"
-                        sx={{ zIndex: 1 }}
-                      >
-                        <Icons.download />
-                      </LoadingButton>
-                    </MuiTooltip>
-                  </div>
-                )}
-              </div>
-            ) : type === "min" ? (
-              <div className="flex flex-col gap-[20px] ">
-                <TextField
-                  label="MIN"
-                  value={min}
-                  onChange={(e) => setMin(e.target.value)}
-                />
+                Search
+              </LoadingButton>
+            </>
+          }
+        >
+          <ReportField label="Inward Type">
+            <Select size="small" fullWidth value={moduleType} onChange={(e) => setModuleType(e.target.value)} sx={{ height: 40 }}>
+              {[
+                { value: "STORE-INWARD", label: "Store", isDisabled: false },
+                { value: "OTHERS", label: "Others", isDisabled: false },
+              ].map((item) => (
+                <MenuItem disabled={item.isDisabled} value={item.value} key={item.value}>
+                  {item.label}
+                </MenuItem>
+              ))}
+            </Select>
+          </ReportField>
+          <ReportField label="Search Type">
+            <Select size="small" fullWidth value={type} onChange={(e) => setType(e.target.value)} sx={{ height: 40 }}>
+              {[
+                { value: "min", label: "MIN", isDisabled: false },
+                { value: "date", label: "Date", isDisabled: false },
+                { value: "serial", label: "Serial", isDisabled: true },
+                { value: "sim", label: "SIM Availibility", isDisabled: true },
+                { value: "docType", label: "Doc Type", isDisabled: true },
+                { value: "sku", label: "SKU", isDisabled: true },
+              ].map((item) => (
+                <MenuItem disabled={item.isDisabled} value={item.value} key={item.value}>
+                  {item.label}
+                </MenuItem>
+              ))}
+            </Select>
+          </ReportField>
+          {type === "date" && (
+            <ReportField label="Date Range" required>
+              <RangePicker
+                placement="bottomRight"
+                className="w-full h-[40px]"
+                format="DD-MM-YYYY"
+                disabledDate={(current) => current && current > dayjs()}
+                placeholder={["Start date", "End date"]}
+                value={date.from && date.to ? [date.from, date.to] : null}
+                onChange={(range: [Dayjs | null, Dayjs | null] | null) => {
+                  if (range) {
+                    setDate({ from: range[0], to: range[1] });
+                  } else {
+                    setDate({ from: null, to: null });
+                  }
+                }}
+                presets={rangePresets}
+              />
+            </ReportField>
+          )}
+          {type === "min" && (
+            <ReportField label="MIN Number" required>
+              <TextField size="small" fullWidth placeholder="Enter MIN" value={min} onChange={(e) => setMin(e.target.value)} />
+            </ReportField>
+          )}
+        </ReportSidePanel>
 
-                {min && (
-                  <div className="flex items-center justify-between">
-                    <LoadingButton
-                      className="max-w-max"
-                      variant="contained"
-                      loading={r6ReportLoading}
-                      onClick={() => {
-                        if (min) {
-                          dispatch(
-                            getr6Report({
-                              type: "MINNO",
-                              data: min,
-                              from: "",
-                              to: "",
-                              page: 1,
-                              limit: pageSize,
-                              module: moduleType,
-                            })
-                          ).then((response: any) => {
-                            if (response.payload?.data?.success) {
-                            }
-                          });
-                        } else {
-                          showToast("Please enter MIN", "error");
-                        }
-                      }}
-                      startIcon={<SearchIcon fontSize="small" />}
-                    >
-                      Search
-                    </LoadingButton>
-                    <MuiTooltip title="Download" placement="right">
-                      <LoadingButton
-                        disabled={!r6Report}
-                        variant="contained"
-                        color="primary"
-                        style={{
-                          borderRadius: "50%",
-                          width: 40,
-                          height: 40,
-                          minWidth: 0,
-                          padding: 0,
-                        }}
-                        onClick={() => onBtExport()}
-                        size="small"
-                        sx={{ zIndex: 1 }}
-                      >
-                        <Icons.download fontSize="small" />
-                      </LoadingButton>
-                    </MuiTooltip>
-                  </div>
-                )}
-              </div>
-            ) : null}
-          </div>
-        </div>
-        <div className="w-full">
+        <div className="flex-1 min-w-0">
           <R6reportTable
             gridRef={gridRef}
             handlePageChange={handlePageChange}

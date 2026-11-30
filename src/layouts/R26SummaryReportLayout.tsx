@@ -35,29 +35,32 @@ const R26SummaryReportLayout = () => {
       onValueChange={(value) => dispatch(setMode(value as ViewMode))}
       className="flex h-[calc(100vh-100px)] flex-col bg-slate-50"
     >
-      <div className="border-b border-slate-200 bg-white px-4 md:px-6">
-        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 pt-3">
-          <div className="flex items-center gap-2">
-            <span className="rounded-md bg-cyan-50 px-1.5 py-0.5 text-[11px] font-semibold tracking-wide text-cyan-700">
+      <div className="shrink-0 border-b border-slate-200 bg-white">
+        <div className="flex h-[64px] items-center justify-between gap-[12px] border-b border-slate-100 bg-neutral-50 px-[20px]">
+          <div className="flex min-w-0 items-center gap-[12px]">
+            <div className="flex h-[36px] w-[36px] shrink-0 items-center justify-center rounded-md bg-cyan-100 text-[13px] font-bold text-cyan-700">
               R26
-            </span>
-            <span className="text-sm font-semibold text-slate-800">Operations Summary Reports</span>
+            </div>
+            <div className="min-w-0">
+              <h1 className="truncate text-[16px] font-semibold leading-tight text-slate-700">Summary Report</h1>
+              <p className="truncate text-[12px] text-slate-500">Operations summaries across scanning, QC, production and dispatch</p>
+            </div>
           </div>
-          <span className="hidden items-center gap-1.5 text-xs text-slate-500 md:flex">
+          <span className="hidden items-center gap-1.5 rounded-full border border-slate-200 bg-white px-[10px] py-[4px] text-[12px] text-slate-500 md:flex">
             <Clock3 aria-hidden className="h-3.5 w-3.5" />
-            Each report keeps its own period
+            Each report keeps its own date range
           </span>
         </div>
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto px-[12px]">
           <TabsList
             aria-label="Summary reports"
-            className="h-auto justify-start gap-1 rounded-none bg-transparent p-0"
+            className="h-auto justify-start gap-[2px] rounded-none bg-transparent p-0"
           >
             {REPORTS.map(({ value, label, icon: Icon }) => (
               <TabsTrigger
                 key={value}
                 value={value}
-                className="relative gap-2 rounded-none border-b-2 border-transparent px-3 py-3 text-[13px] font-medium text-slate-500 shadow-none hover:text-slate-800 data-[state=active]:border-cyan-600 data-[state=active]:bg-transparent data-[state=active]:text-cyan-800 data-[state=active]:shadow-none"
+                className="relative gap-2 whitespace-nowrap rounded-none border-b-2 border-transparent px-[12px] py-[12px] text-[13px] font-medium text-slate-500 shadow-none transition-colors hover:bg-slate-50 hover:text-slate-800 data-[state=active]:border-cyan-600 data-[state=active]:bg-cyan-50/60 data-[state=active]:font-semibold data-[state=active]:text-cyan-800 data-[state=active]:shadow-none"
               >
                 <Icon aria-hidden className="h-4 w-4" />
                 {label}
