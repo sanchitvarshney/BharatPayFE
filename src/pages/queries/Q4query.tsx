@@ -8,6 +8,13 @@ import { LoadingButton } from "@mui/lab";
 import { FormControl, MenuItem, Select, Skeleton, Typography } from "@mui/material";
 import ReportSidePanel, { ReportField } from "@/components/report/ReportSidePanel";
 import React, { useState } from "react";
+import { DatePicker } from "antd";
+import dayjs, { Dayjs } from "dayjs";
+import { useSocketContext } from "@/components/context/SocketContext";
+import MuiTooltip from "@/components/reusable/MuiTooltip";
+import { rangePresets } from "@/utils/rangePresets";
+
+const { RangePicker } = DatePicker;
 
 const InfoRow: React.FC<{ label: string; value: React.ReactNode }> = ({ label, value }) => (
   <div className="flex items-start justify-between gap-[12px] py-[6px] text-[13px]">
@@ -22,7 +29,23 @@ const Q4query: React.FC = () => {
   const dispatch = useAppDispatch();
   const { q4Data, q4DataLoading } = useAppSelector((state) => state.query);
 
+  const { emitClosingStockDownload, isConnected } = useSocketContext();
+  const [downloadRange, setDownloadRange] = useState<[Dayjs | null, Dayjs | null] | null>(null);
+
   const canSearch = !!component && !!deviceType;
+  const canDownload = isConnected && !!downloadRange?.[0] && !!downloadRange?.[1];
+
+  const handleDownload = () => {
+    if (!downloadRange?.[0] || !downloadRange?.[1]) {
+      showToast("Please select a date range to download", "error");
+      return;
+    }
+    emitClosingStockDownload({
+      startDate: downloadRange[0].format("DD-MM-YYYY"),
+      endDate: downloadRange[1].format("DD-MM-YYYY"),
+    });
+    showToast("Download started", "success");
+  };
 
   const handleSearch = () => {
     if (!component || !deviceType) {
@@ -40,10 +63,31 @@ const Q4query: React.FC = () => {
         subtitle="Device stock at each location"
         railActions={[
           { label: "Search", icon: <Icons.search fontSize="small" />, onClick: handleSearch, disabled: !canSearch, loading: q4DataLoading },
+          { label: "Download closing stock", icon: <Icons.download fontSize="small" />, onClick: handleDownload, disabled: !canDownload },
         ]}
         footer={
           <>
-            <span />
+            <MuiTooltip
+              title={
+                !isConnected
+                  ? "Download unavailable: not connected"
+                  : canDownload
+                    ? "Download closing stock for the selected dates"
+                    : "Select a closing stock date range first"
+              }
+              placement="top"
+            >
+              <span>
+                <LoadingButton
+                  variant="outlined"
+                  disabled={!canDownload}
+                  onClick={handleDownload}
+                  startIcon={<Icons.download fontSize="small" />}
+                >
+                  Download
+                </LoadingButton>
+              </span>
+            </MuiTooltip>
             <LoadingButton
               loadingPosition="start"
               loading={q4DataLoading}
@@ -78,6 +122,20 @@ const Q4query: React.FC = () => {
         <ReportField label="SKU" required>
           <SelectDevice value={component} onChange={setComponent} />
         </ReportField>
+
+        <div className="border-t border-dashed border-neutral-300 pt-[16px]">
+          <ReportField label="Closing Stock Download" hint="Downloads closing stock for all SKUs in this date range. SKU and device type are not used.">
+            <RangePicker
+              className="w-full h-[40px]"
+              value={downloadRange}
+              onChange={(value) => setDownloadRange(value)}
+              disabledDate={(current) => current && current > dayjs().endOf("day")}
+              presets={rangePresets}
+              placeholder={["Start date", "End date"]}
+              format="DD-MM-YYYY"
+            />
+          </ReportField>
+        </div>
 
         {q4Data && (
           <div className="rounded-lg border border-neutral-200 px-[14px] py-[10px]">
