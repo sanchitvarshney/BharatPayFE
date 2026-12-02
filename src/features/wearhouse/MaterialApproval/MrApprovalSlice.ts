@@ -138,7 +138,7 @@ export const validateScan = createAsyncThunk<AxiosResponse<any>, any>(
   "master/validateScan",
   async ({ id, type }) => {
     const response = await axiosInstance.get(
-      `/backend/device?device=${id}&type=${type}`,
+      `/backend/device/v2?device=${id}&type=${type}`,
     );
     return response;
   },
