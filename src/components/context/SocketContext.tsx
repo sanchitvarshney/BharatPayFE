@@ -212,6 +212,10 @@ export const SocketProvider: React.FC<Props> = ({ children }) => {
     socketService.emit("awbReportDownload", payload);
   };
 
+  const emitClosingStockDownload = (payload: { startDate: string; endDate: string }) => {
+    socketService.emit("closingStockDownload", payload);
+  };
+
   const onnotification = (callback: (data: NotificationData[]) => void) => {
     socketService.on("socket_receive_notification", callback);
   };
@@ -264,7 +268,8 @@ export const SocketProvider: React.FC<Props> = ({ children }) => {
         emitDownloadPartCodeConversionReport,
         emitDownloadRawMaterialReport,
         emitDownloadTRCReport,
-        emitAwbReportDownload
+        emitAwbReportDownload,
+        emitClosingStockDownload,
       }}
     >
       {children}
