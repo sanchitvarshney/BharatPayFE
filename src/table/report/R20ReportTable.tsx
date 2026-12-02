@@ -371,21 +371,20 @@ const R20ReportTable: React.FC<Props> = ({ gridRef }) => {
       field: "partner",
       minWidth: 100,
     },
-       {
+    {
       headerName: "Status",
       field: "statusObj",
       minWidth: 100,
-      headerClass: "font-semibold",
-      cellRenderer: (params: any) => (
-      params.data?.min === "Yes" && (
-         <span
-          className="text-primary-600 font-semibold underline cursor-pointer"
-          onClick={() => handleView(params?.data?.statusObj)}
-        >
-          View
-        </span> 
-      )
-      ),
+      filter: false,
+      cellRenderer: (params: any) =>
+        params.data?.min === "Yes" && (
+          <span
+            className="text-primary-600 font-semibold underline cursor-pointer"
+            onClick={() => handleView(params?.data?.statusObj)}
+          >
+            View
+          </span>
+        ),
     },
     {
       headerName: "Insert Date",
@@ -463,7 +462,12 @@ const R20ReportTable: React.FC<Props> = ({ gridRef }) => {
         onClose={handleCloseStatusModal}
         data={statusData}
       />
-      <Dialog open={documents.length > 0} onClose={() => setDocuments([])} maxWidth="sm" fullWidth>
+      <Dialog
+        open={documents.length > 0}
+        onClose={() => setDocuments([])}
+        maxWidth="sm"
+        fullWidth
+      >
         <DialogTitle>Documents</DialogTitle>
         <DialogContent>
           <List>

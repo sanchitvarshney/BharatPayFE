@@ -1,5 +1,6 @@
+import MuiTooltip from "@/components/reusable/MuiTooltip";
+import ReportSidePanel, { ReportField } from "@/components/report/ReportSidePanel";
 import { Icons } from "@/components/icons";
-import { Button } from "@/components/ui/button";
 import { LoadingButton } from "@mui/lab";
 import { AgGridReact } from "@ag-grid-community/react";
 import React, {  useRef, useState } from "react";
@@ -9,14 +10,6 @@ import { rangePresets } from "@/utils/rangePresets";
 import { useAppDispatch, useAppSelector } from "@/hooks/useReduxHook";
 import { getR11Report } from "@/features/report/report/reportSlice";
 import R11ReportTable from "@/table/report/R11ReportTable";
-import {
-  Divider,
-  List,
-  ListItem,
-  ListItemText,
-  Paper,
-  Typography,
-} from "@mui/material";
 import { useSocketContext } from "@/components/context/SocketContext";
 import { showToast } from "@/utils/toasterContext";
 
@@ -33,7 +26,6 @@ const R11Report: React.FC = () => {
     to: null,
   });
   const gridRef = useRef<AgGridReact<any>>(null);
-  const [colapse, setcolapse] = useState<boolean>(false);
   const [pageSize, setPageSize] = useState<number>(20);
   const [currentPage, setCurrentPage] = useState<number>(1);
     const { emitR11Report,isConnected } = useSocketContext();
@@ -102,114 +94,83 @@ const R11Report: React.FC = () => {
   };
 
   return (
-    <div className="  h-[calc(100vh-100px)] bg-white">
-      <div className={` h-full flex relative   `}>
-        <div
-          className={` transition-all h-full ${
-            colapse ? "min-w-0 max-w-[0px]" : "min-w-[400px] max-w-[400px] "
-          }  overflow-y-auto overflow-x-hidden border-r border-neutral-400/70   `}
-        >
-          <div
-            className={`transition-all ${
-              colapse ? "left-0" : "left-[400px]"
-            } w-[16px] p-0  h-full top-0 bottom-0 absolute rounded-none  text-slate-600 z-[10] flex items-center justify-center`}
-          >
-            <Button
-              onClick={() => setcolapse(!colapse)}
-              className={`transition-all w-[16px] p-0 py-[35px] bg-neutral-200  rounded-none hover:bg-neutral-300/50 text-slate-600 hover:h-full shadow-sm shadow-neutral-400 duration-300   `}
-            >
-              {colapse ? (
-                <Icons.right fontSize="small" />
-              ) : (
-                <Icons.left fontSize="small" />
-              )}
-            </Button>
-          </div>
-          <div className="p-[20px] ">
-            <div className="flex flex-col gap-[20px]">
-              <RangeSelect
-                value={dateRange}
-                onChange={handleDateChange}
-                disabledDate={(current) => {
-                  return current ? current > dayjs() : false;
-                }}
-                format="DD/MM/YYYY"
-                presets={rangePresets}
-                placeholder={["Start Date", "End Date"]}
-              />
-            </div>
-            <div className="mt-[20px] flex items-center justify-between">
-              <LoadingButton
-                onClick={getreport}
-                loading={r11ReportLoading}
-                loadingPosition="start"
-                startIcon={<Icons.search fontSize="small" />}
-                variant="contained"
-              >
-                Search
-              </LoadingButton>
-              <LoadingButton
-               disabled={!isConnected}
-                variant="contained"
-                color="primary"
-                style={{
-                  borderRadius: "50%",
-                  width: 40,
-                  height: 40,
-                  minWidth: 0,
-                  padding: 0,
-                }}
-                onClick={() => onBtExport()}
-                size="small"
-                sx={{ zIndex: 1 }}
-              >
-                <Icons.download />
-              </LoadingButton>
-            </div>
-          </div>
-          {r11Report && (
-            <>
-              <Paper elevation={0} className="rounded-md mt-[20px] px-[20px] ">
-                <Typography
-                  className=" text-slate-600"
-                  fontWeight={600}
-                  gutterBottom
+    <div className="bg-white h-[calc(100vh-100px)] flex overflow-hidden">
+      <ReportSidePanel
+        code="R11"
+        title="BPe Issue Report"
+        subtitle="Filter by date range"
+        railActions={[
+          { label: "Search", icon: <Icons.search fontSize="small" />, onClick: getreport, loading: r11ReportLoading },
+          { label: "Download", icon: <Icons.download fontSize="small" />, onClick: onBtExport, disabled: !isConnected },
+        ]}
+        footer={
+          <>
+            <MuiTooltip title={isConnected ? "Download full report as Excel" : "Download unavailable: not connected"} placement="top">
+              <span>
+                <LoadingButton
+                  variant="outlined"
+                  disabled={!isConnected}
+                  onClick={() => onBtExport()}
+                  startIcon={<Icons.download fontSize="small" />}
                 >
-                  Device Status
-                </Typography>
-                <Divider />
-                <List>
-                  <ListItem>
-                    <ListItemText
-                      primary="Total Approve"
-                      secondary={r11Report?.totalApprove}
-                    />
-                  </ListItem>
-                  <ListItem>
-                    <ListItemText
-                      primary="Total Pending"
-                      secondary={r11Report?.totalPending}
-                    />
-                  </ListItem>
-                  <ListItem>
-                    <ListItemText
-                      primary="Total Reject"
-                      secondary={r11Report?.totalReject || "--"}
-                    />
-                  </ListItem>
-                </List>
-              </Paper>
-            </>
-          )}
-        </div>
-        <div className="w-full">
-          <R11ReportTable
-            gridRef={gridRef}
-            handlePageChange={handlePageChange}
-            handlePageSizeChange={handlePageSizeChange}
-            pageSize={pageSize}
+                  Download
+                </LoadingButton>
+              </span>
+            </MuiTooltip>
+            <LoadingButton
+              loadingPosition="start"
+              loading={r11ReportLoading}
+              onClick={getreport}
+              startIcon={<Icons.search fontSize="small" />}
+              variant="contained"
+              disableElevation
+            >
+              Search
+            </LoadingButton>
+          </>
+        }
+      >
+        <ReportField label="Date Range" required>
+          <RangeSelect
+            className="!h-[40px]"
+            value={dateRange}
+            onChange={handleDateChange}
+            disabledDate={(current) => {
+              return current ? current > dayjs() : false;
+            }}
+            format="DD/MM/YYYY"
+            presets={rangePresets}
+            placeholder={["Start date", "End date"]}
           />
-        </div>
+        </ReportField>
+        {r11Report && (
+          <div className="flex flex-col gap-[8px] pt-[4px]">
+            <label className="text-[12px] font-semibold uppercase tracking-wide text-slate-500">Device Status</label>
+            <div className="grid grid-cols-3 gap-[8px]">
+              <div className="rounded-md border border-green-200 bg-green-50 px-[10px] py-[8px]">
+                <p className="text-[11px] text-green-700">Approved</p>
+                <p className="text-[16px] font-semibold text-green-800">{r11Report?.totalApprove ?? "--"}</p>
+              </div>
+              <div className="rounded-md border border-amber-200 bg-amber-50 px-[10px] py-[8px]">
+                <p className="text-[11px] text-amber-700">Pending</p>
+                <p className="text-[16px] font-semibold text-amber-800">{r11Report?.totalPending ?? "--"}</p>
+              </div>
+              <div className="rounded-md border border-red-200 bg-red-50 px-[10px] py-[8px]">
+                <p className="text-[11px] text-red-700">Rejected</p>
+                <p className="text-[16px] font-semibold text-red-800">{r11Report?.totalReject || "--"}</p>
+              </div>
+            </div>
+          </div>
+        )}
+      </ReportSidePanel>
+
+      <div className="flex-1 min-w-0">
+        <R11ReportTable
+          gridRef={gridRef}
+          handlePageChange={handlePageChange}
+          handlePageSizeChange={handlePageSizeChange}
+          pageSize={pageSize}
+        />
       </div>
     </div>
   );

@@ -19,9 +19,10 @@ type Props = {
   viewImage: boolean;
   setViewImage: React.Dispatch<React.SetStateAction<boolean>>;
   gridRef?: RefObject<AgGridReact<any>>;
+  searchText?: string;
 };
 
-const MsterComponentsMaterialListTable: React.FC<Props> = ({ gridRef }) => {
+const MsterComponentsMaterialListTable: React.FC<Props> = ({ gridRef, searchText }) => {
   const dispatch = useAppDispatch();
   const { component, getComponentLoading, updateMaterialPurchasedLoading } = useAppSelector(
     (state) => state.component,
@@ -138,14 +139,16 @@ const MsterComponentsMaterialListTable: React.FC<Props> = ({ gridRef }) => {
     };
   }, []);
   return (
-    <div>
-      <div className=" ag-theme-quartz h-[calc(100vh-140px)]">
+    <div className="h-full">
+      <div className="ag-theme-quartz h-full">
         <AgGridReact
           ref={gridRef}
           loadingOverlayComponent={CustomLoadingOverlay}
           overlayNoRowsTemplate={OverlayNoRowsTemplate}
           loading={getComponentLoading}
           rowData={component?.components}
+          quickFilterText={searchText}
+          enableCellTextSelection={true}
           suppressCellFocus={true}
           columnDefs={columnDefs}
           defaultColDef={defaultColDef}

@@ -34,6 +34,7 @@ const remarkOptions = [
   "Phonepay Swipe",
   "Googlepay Speaker",
   "Googlepay Swipe",
+  "BharatPe One P12",
   "Other",
 ];
 

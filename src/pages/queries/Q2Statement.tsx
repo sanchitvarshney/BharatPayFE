@@ -1,4 +1,3 @@
-import { CardFooter } from "@/components/ui/card";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { DatePicker } from "antd";
 import dayjs, { Dayjs } from "dayjs";
@@ -9,44 +8,30 @@ import Q2ReportTable from "@/table/query/Q2ReportTable";
 import { getPertCodesync } from "@/features/production/MaterialRequestWithoutBom/MRRequestWithoutBomSlice";
 import { RowData } from "@/features/query/query/queryType";
 import { AgGridReact } from "@ag-grid-community/react";
-
-
-import {
-  CardContent,
-  Divider,
-  FormControl,
-  IconButton,
-  List,
-  ListItem,
-  ListItemText,
-  MenuItem,
-  Paper,
-  Select,
-  Typography,
-} from "@mui/material";
-import SelectComponent, {
-  ComponentType,
-} from "@/components/reusable/SelectComponent";
-import SelectLocation, {
-  LocationType,
-} from "@/components/reusable/SelectLocation";
+import { FormControl, IconButton, MenuItem, Select } from "@mui/material";
+import SelectComponent, { ComponentType } from "@/components/reusable/SelectComponent";
+import SelectLocation, { LocationType } from "@/components/reusable/SelectLocation";
 import LoadingButton from "@mui/lab/LoadingButton";
-import SearchIcon from "@mui/icons-material/Search";
-import FilterIcon from "@mui/icons-material/Filter";
 import { showToast } from "@/utils/toasterContext";
 import MuiTooltip from "@/components/reusable/MuiTooltip";
 import { Icons } from "@/components/icons";
-import { Button } from "@/components/ui/button";
 import { rangePresets } from "@/utils/rangePresets";
 import { formatNumber } from "@/utils/numberFormatUtils";
-import { Download } from "@mui/icons-material";
 import { useSocketContext } from "@/components/context/SocketContext";
+import ReportSidePanel, { ReportField } from "@/components/report/ReportSidePanel";
 dayjs.extend(customParseFormat);
 
 const { RangePicker } = DatePicker;
+
+const InfoRow: React.FC<{ label: string; value: React.ReactNode }> = ({ label, value }) => (
+  <div className="flex items-start justify-between gap-[12px] py-[6px] text-[13px]">
+    <span className="text-slate-500 shrink-0">{label}</span>
+    <span className="font-medium text-slate-700 text-right break-words min-w-0">{value}</span>
+  </div>
+);
+
 const Q2Statement: React.FC = () => {
-   const { emitDownloadQ2Report} = useSocketContext();
-  const [colapse, setcolapse] = useState<boolean>(false);
+  const { emitDownloadQ2Report } = useSocketContext();
   const [date, setDate] = useState<{ from: Dayjs | null; to: Dayjs | null }>({
     from: null,
     to: null,
@@ -72,275 +57,176 @@ const Q2Statement: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    // dispatch(getQ1Data());
     dispatch(getPertCodesync(null));
   }, []);
 
+  const dateParam = () => (date ? `${dayjs(date.from).format("DD-MM-YYYY")}_to_${dayjs(date.to).format("DD-MM-YYYY")}` : null);
+
+  const canSearch = !!value && (filterType === "DATE" ? !!date.from && !!date.to : !!location);
+  const hasData = !!q2Data && q2Data.body.length > 0;
+
+  const handleSearch = () => {
+    if (value && (date || location)) {
+      dispatch(
+        getQ2Data({
+          date: dateParam(),
+          value: value.id,
+          location: location ? location.id : null,
+          page: 1,
+          limit: pageSize,
+        })
+      );
+    } else {
+      showToast("Please select required fields", "error");
+    }
+  };
+
+  const handleDownload = () => {
+    if (value && (date || location)) {
+      emitDownloadQ2Report({
+        date: dateParam(),
+        data: value.id,
+        location: location ? location.id : null,
+        type: filterType.toLowerCase(),
+      });
+    } else {
+      showToast("Please select required fields", "error");
+    }
+  };
+
   return (
-    <div>
-      <div className="relative flex bg-white">
-        <div
-          className={`transition-all flex flex-col gap-[10px] h-[calc(100vh-100px)]  border-r border-neutral-300   ${
-            colapse ? "min-w-0 max-w-0" : "min-w-[400px] max-w-[400px] "
-          }`}
-        >
-          <div
-            className={`transition-all ${
-              colapse ? "left-0" : "left-[400px]"
-            } w-[16px] p-0  h-full top-0 bottom-0 absolute rounded-none  text-slate-600 z-[10] flex items-center justify-center`}
-          >
-            <Button
-              onClick={() => setcolapse(!colapse)}
-              className={`transition-all w-[16px] p-0 py-[35px] bg-neutral-200  rounded-none hover:bg-neutral-300/50 text-slate-600 hover:h-full shadow-sm shadow-neutral-400 duration-300   `}
-            >
-              {colapse ? (
-                <Icons.right fontSize="small" />
-              ) : (
-                <Icons.left fontSize="small" />
-              )}
-            </Button>
-          </div>
-          <div className="h-full overflow-y-auto ">
-            <Paper elevation={0}>
-              <CardContent>
-                <div className="py-[20px] flex flex-col gap-[20px]">
-                  <FormControl fullWidth>
-                    <Select
-                      value={filterType}
-                      onChange={(e) => setFilterType(e.target.value)}
-                    >
-                      <MenuItem value="DATE">Date</MenuItem>
-                      <MenuItem value="LOCATION">Location</MenuItem>
-                    </Select>
-                  </FormControl>
-                  <div>
-                    <SelectComponent
-                      value={value}
-                      onChange={(e) => setValue(e)}
-                      label="-- Part --"
-                    />
-                  </div>
-                  <div className="">
-                    {filterType === "DATE" ? (
-                      <RangePicker
-                        className="w-full h-[50px] border-[2px] rounded-sm "
-                        presets={rangePresets}
-                        onChange={handleDateChange}
-                        disabledDate={(current) => current && current > dayjs()}
-                        placeholder={["Start date", "End Date"]}
-                        value={
-                          date.from && date.to ? [date.from, date.to] : null
-                        } // Set value based on `from` and `to`
-                        format="DD/MM/YYYY" // Update with your desired format
-                      />
-                    ) : (
-                      <SelectLocation
-                        value={location}
-                        onChange={(e) => setLocation(e)}
-                        label="-- Location --"
-                      />
-                    )}
-                  </div>
-                </div>
-               
-              </CardContent>
-
-              <CardFooter className="h-[50px] p-0 flex items-center justify-between px-[20px]  gap-[10px]">
-                <LoadingButton
-                  variant="contained"
-                  loadingPosition="start"
-                  loading={getQ2DataLading}
-                  onClick={() => {
-                    if (value && (date || location)) {
-                      dispatch(
-                        getQ2Data({
-                          date: date
-                            ? `${dayjs(date.from).format(
-                                "DD-MM-YYYY"
-                              )}_to_${dayjs(date.to).format("DD-MM-YYYY")}`
-                            : null,
-                          value: value.id,
-                          location: location ? location.id : null,
-                          page: 1,
-                          limit: pageSize,
-                        })
-                      ).then((res: any) => {
-                        if (!res.payload?.data?.success) {
-                          // showToast(res.payload?.data?.message, "error");
-                        }
-                      });
-                    } else {
-                      showToast("Please select required fields", "error");
-                    }
-                  }}
-                  type="submit"
-                  startIcon={<SearchIcon fontSize="small" />}
-                >
-                  Search
-                </LoadingButton>
-                 <LoadingButton
-                  variant="outlined"
-              
-               
-                  onClick={() => {
-                    if (value && (date || location)) {
-                      const payload = {
-                           date: date
-                            ? `${dayjs(date.from).format(
-                                "DD-MM-YYYY"
-                              )}_to_${dayjs(date.to).format("DD-MM-YYYY")}`
-                            : null,
-                          data: value.id,
-                          location: location ? location.id : null,
-                          type: filterType.toLowerCase(),
-                      }
-                 
-                      emitDownloadQ2Report(payload);
-                    
-                    } else {
-                      showToast("Please select required fields", "error");
-                    }
-                  }}
-                  type="submit"
-                  startIcon={<Download fontSize="small" />}
-                >
-                  Download
-                </LoadingButton>
-
-                <div className="flex items-center gap-[5px]">
-                  <MuiTooltip title="Download" placement="right">
-                    <LoadingButton
-                      disabled={!q2Data || q2Data.body.length === 0}
-                      variant="contained"
-                      color="primary"
-                      style={{
-                        borderRadius: "50%",
-                        width: 30,
-                        height: 30,
-                        minWidth: 0,
-                        padding: 0,
-                      }}
-                      onClick={() => onBtExport()}
-                      size="small"
-                      sx={{ zIndex: 1 }}
-                    >
-                      <Icons.download fontSize="small" />
-                    </LoadingButton>
-                  </MuiTooltip>
-                  <IconButton disabled color="warning">
-                    <FilterIcon />
+    <div className="bg-white h-[calc(100vh-100px)] flex overflow-hidden">
+      <ReportSidePanel
+        code="Q2"
+        title="Raw Material Stocks"
+        subtitle="Part movement by date or location"
+        railActions={[
+          { label: "Search", icon: <Icons.search fontSize="small" />, onClick: handleSearch, disabled: !canSearch, loading: getQ2DataLading },
+          { label: "Download", icon: <Icons.download fontSize="small" />, onClick: handleDownload, disabled: !canSearch },
+          { label: "Export current page", icon: <Icons.download fontSize="small" />, onClick: onBtExport, disabled: !hasData },
+        ]}
+        footer={
+          <>
+            <div className="flex items-center gap-[6px]">
+              <MuiTooltip title="Download full report as Excel" placement="top">
+                <span>
+                  <LoadingButton
+                    variant="outlined"
+                    disabled={!canSearch}
+                    onClick={handleDownload}
+                    startIcon={<Icons.download fontSize="small" />}
+                  >
+                    Download
+                  </LoadingButton>
+                </span>
+              </MuiTooltip>
+              <MuiTooltip title="Export current page to Excel" placement="top">
+                <span>
+                  <IconButton size="small" color="primary" disabled={!hasData} onClick={onBtExport} aria-label="Export current page">
+                    <Icons.download fontSize="small" />
                   </IconButton>
-                </div>
-              </CardFooter>
-            </Paper>
-            {q2Data && (
-              <>
-                <Paper
-                  elevation={0}
-                  className="rounded-md mt-[20px] px-[20px] "
-                >
-                  <Typography
-                    className=" text-slate-600"
-                    fontWeight={600}
-                    gutterBottom
-                  >
-                    Device Info
-                  </Typography>
-                  <Divider />
-                  <List>
-                    <ListItem>
-                      <ListItemText
-                        primary="Name"
-                        secondary={q2Data?.head?.name || "--"}
-                      />
-                    </ListItem>
-                    <ListItem>
-                      <ListItemText
-                        primary="Part Code"
-                        secondary={q2Data?.head?.code || "--"}
-                      />
-                    </ListItem>
-                    <ListItem>
-                      <ListItemText
-                        primary="UOM"
-                        secondary={q2Data?.head?.uom || "--"}
-                      />
-                    </ListItem>
-                  </List>
-                </Paper>
-                <Paper elevation={0} className="rounded-md px-[20px] ">
-                  <Typography
-                    className=" text-slate-600"
-                    fontWeight={600}
-                    gutterBottom
-                  >
-                    Stock Summary
-                  </Typography>
-                  <Divider />
-                  <List>
-                    <ListItem>
-                      <ListItemText
-                        primary="Opening Qty"
-                        secondary={
-                          formatNumber(q2Data?.head?.openingQty) || "--"
-                        }
-                      />
-                    </ListItem>
-                    <ListItem>
-                      <ListItemText
-                        primary="Closing Qty"
-                        secondary={
-                          formatNumber(q2Data?.head?.closingQty) || "--"
-                        }
-                      />
-                    </ListItem>
-                  </List>
-                </Paper>
-              </>
-            )}
-          </div>
-        </div>
-        <div className="w-full">
-          <Q2ReportTable
-            gridRef={gridRef}
-            pageSize={pageSize}
-            handlePageChange={(page: number) => {
-              if (value && (date || location)) {
-                dispatch(
-                  getQ2Data({
-                    date: date
-                      ? `${dayjs(date.from).format("DD-MM-YYYY")}_to_${dayjs(
-                          date.to
-                        ).format("DD-MM-YYYY")}`
-                      : null,
-                    value: value.id,
-                    location: location ? location.id : null,
-                    page: page,
-                    limit: pageSize,
-                  })
-                );
-              }
-            }}
-            handlePageSizeChange={(newPageSize: number) => {
-              setPageSize(newPageSize);
-              if (value && (date || location)) {
-                dispatch(
-                  getQ2Data({
-                    date: date
-                      ? `${dayjs(date.from).format("DD-MM-YYYY")}_to_${dayjs(
-                          date.to
-                        ).format("DD-MM-YYYY")}`
-                      : null,
-                    value: value.id,
-                    location: location ? location.id : null,
-                    page: 1,
-                    limit: newPageSize,
-                  })
-                );
-              }
-            }}
-          />
-        </div>
+                </span>
+              </MuiTooltip>
+            </div>
+            <LoadingButton
+              variant="contained"
+              disableElevation
+              loadingPosition="start"
+              loading={getQ2DataLading}
+              disabled={!canSearch}
+              onClick={handleSearch}
+              startIcon={<Icons.search fontSize="small" />}
+            >
+              Search
+            </LoadingButton>
+          </>
+        }
+      >
+        <ReportField label="Filter By">
+          <FormControl fullWidth size="small">
+            <Select value={filterType} onChange={(e) => setFilterType(e.target.value)} sx={{ height: 40 }}>
+              <MenuItem value="DATE">Date</MenuItem>
+              <MenuItem value="LOCATION">Location</MenuItem>
+            </Select>
+          </FormControl>
+        </ReportField>
+        <ReportField label="Part" required>
+          <SelectComponent value={value} onChange={(e) => setValue(e)} label="Select part" />
+        </ReportField>
+        {filterType === "DATE" ? (
+          <ReportField label="Date Range" required>
+            <RangePicker
+              className="w-full h-[40px]"
+              presets={rangePresets}
+              onChange={handleDateChange}
+              disabledDate={(current) => current && current > dayjs()}
+              placeholder={["Start date", "End date"]}
+              value={date.from && date.to ? [date.from, date.to] : null}
+              format="DD/MM/YYYY"
+            />
+          </ReportField>
+        ) : (
+          <ReportField label="Location" required>
+            <SelectLocation value={location} onChange={(e) => setLocation(e)} label="Select location" />
+          </ReportField>
+        )}
+
+        {q2Data && (
+          <>
+            <div className="rounded-lg border border-neutral-200 px-[14px] py-[10px]">
+              <p className="text-[12px] font-semibold uppercase tracking-wide text-slate-500 mb-[4px]">Part Info</p>
+              <div className="divide-y divide-neutral-100">
+                <InfoRow label="Name" value={q2Data?.head?.name || "--"} />
+                <InfoRow label="Part Code" value={q2Data?.head?.code || "--"} />
+                <InfoRow label="UOM" value={q2Data?.head?.uom || "--"} />
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-[10px]">
+              <div className="rounded-lg border border-cyan-200 bg-cyan-50 px-[12px] py-[10px]">
+                <p className="text-[12px] text-cyan-700">Opening Qty</p>
+                <p className="text-[18px] font-semibold text-cyan-900">{formatNumber(q2Data?.head?.openingQty) || "--"}</p>
+              </div>
+              <div className="rounded-lg border border-green-200 bg-green-50 px-[12px] py-[10px]">
+                <p className="text-[12px] text-green-700">Closing Qty</p>
+                <p className="text-[18px] font-semibold text-green-900">{formatNumber(q2Data?.head?.closingQty) || "--"}</p>
+              </div>
+            </div>
+          </>
+        )}
+      </ReportSidePanel>
+
+      <div className="flex-1 min-w-0">
+        <Q2ReportTable
+          gridRef={gridRef}
+          pageSize={pageSize}
+          handlePageChange={(page: number) => {
+            if (value && (date || location)) {
+              dispatch(
+                getQ2Data({
+                  date: dateParam(),
+                  value: value.id,
+                  location: location ? location.id : null,
+                  page: page,
+                  limit: pageSize,
+                })
+              );
+            }
+          }}
+          handlePageSizeChange={(newPageSize: number) => {
+            setPageSize(newPageSize);
+            if (value && (date || location)) {
+              dispatch(
+                getQ2Data({
+                  date: dateParam(),
+                  value: value.id,
+                  location: location ? location.id : null,
+                  page: 1,
+                  limit: newPageSize,
+                })
+              );
+            }
+          }}
+        />
       </div>
     </div>
   );

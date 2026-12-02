@@ -156,19 +156,28 @@ const ReportStatusCellRenderer: React.FC<
   const { label, tone } = getStatusDisplay(String(value));
 
   return (
-    <span className="flex h-full items-center">
+    <span className="flex h-full items-center py-[2px]">
       <Chip
         label={label}
         size="small"
         variant="outlined"
         sx={{
-          height: 22,
+          height: "auto",
+          minHeight: 22,
+          maxWidth: "100%",
           fontSize: 12,
           fontWeight: 600,
-          borderRadius: "999px",
+          lineHeight: "16px",
+          borderRadius: "11px",
           border: "1px solid",
           textTransform: "capitalize",
-          "& .MuiChip-label": { pl: 0.75, pr: 1 },
+          "& .MuiChip-label": {
+            pl: 0.75,
+            pr: 1,
+            py: "3px",
+            whiteSpace: "normal",
+            overflowWrap: "anywhere",
+          },
           "& .MuiChip-icon": { mr: 0 },
           ...STATUS_TONE_SX[tone],
         }}
