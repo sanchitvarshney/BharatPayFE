@@ -21,10 +21,8 @@ const MasterFGBOM: React.FC = () => {
     <>
       <MasterFGBOMViewDrawer open={viewProduct} setOpen={setViwProduct} bomName={bomName} selectedProductId={selectedProductId}/>
       <MasterFGBOMEditDrawer open={editProduct} setOpen={setEditProduct} selectedProductId={selectedProductId}/>
-      <div className="h-[calc(100vh-100px)] grid">
-        <div>
-          <MasterFgBOMTable setEdit={setEditProduct} setView={setViwProduct} setSelectedProductId={setSelectedProductId} setBomName={setBomName}/>
-        </div>
+      <div className="h-[calc(100vh-100px)] bg-white">
+        <MasterFgBOMTable setEdit={setEditProduct} setView={setViwProduct} setSelectedProductId={setSelectedProductId} setBomName={setBomName} />
       </div>
     </>
   );

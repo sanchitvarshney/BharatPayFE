@@ -140,7 +140,7 @@ const MasterBOMCraeteTable: React.FC<Props> = ({ rowData, setRowdata, addRow }) 
   ];
 
   return (
-    <div className=" ag-theme-quartz h-[calc(100vh-100px)]">
+    <div className="ag-theme-quartz h-full">
       <AgGridReact
         suppressCellFocus
         ref={gridRef}

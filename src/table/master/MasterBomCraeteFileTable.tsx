@@ -68,8 +68,8 @@ const MasterBomCraeteFileTable: React.FC = () => {
     };
   }, []);
   return (
-    <div>
-      <div className=" ag-theme-quartz h-[calc(100vh-100px)]">
+    <div className="h-full">
+      <div className="ag-theme-quartz h-full">
         <AgGridReact
           loading={uploadFileLoading}
           loadingOverlayComponent={CustomLoadingOverlay}
