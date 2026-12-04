@@ -1,6 +1,6 @@
 import axiosInstance from "@/api/axiosInstance";
 import { createAsyncThunk, createSlice, PayloadAction } from "@reduxjs/toolkit";
-import { AxiosResponse } from "axios";
+import { AxiosError, AxiosResponse } from "axios";
 import {
   ApproveDeviceRequestResponse,
   ApproveDeviceRequestType,
@@ -138,23 +138,34 @@ export const validateScan = createAsyncThunk<AxiosResponse<any>, any>(
   "master/validateScan",
   async ({ id, type }) => {
     const response = await axiosInstance.get(
-      `/backend/device?device=${id}&type=${type}`,
+      `/backend/device/v2?device=${id}&type=${type}`,
     );
     return response;
   },
 );
 
-export const isExistItemOnLocation = createAsyncThunk<AxiosResponse<any>, any>(
-  "master/existItem",
-  async ({ id, type, location }) => {
-    const query =
-      `/deviceMinV2/checkLocation?pickLocation=${location}&type=${type}` +
-      (type === "SOUNDBOX" ? `&imei=${id}` : `&serial=${id}`);
+export const isExistItemOnLocation = createAsyncThunk<
+  AxiosResponse<any>,
+  any,
+  { rejectValue: { data: { success: false; message: string } } }
+>("master/existItem", async ({ id, type, location }, { rejectWithValue }) => {
+  const query =
+    `/deviceMinV2/checkLocation?pickLocation=${location}&type=${type}` +
+    (type === "SOUNDBOX" ? `&imei=${id}` : `&serial=${id}`);
 
-    const response = await axiosInstance.get(query);
-    return response;
-  },
-);
+  try {
+    return await axiosInstance.get(query);
+  } catch (err) {
+
+    const error = err as AxiosError<{ message?: string }>;
+    return rejectWithValue({
+      data: {
+        success: false,
+        message: error.response?.data?.message || error.message || "Unable to verify device location",
+      },
+    });
+  }
+});
 
 export const materialRequestReject = createAsyncThunk<
   AxiosResponse<MaterialRejectResponse>,

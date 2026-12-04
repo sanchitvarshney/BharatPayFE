@@ -8,6 +8,7 @@ import {
 } from "@/features/master/componentPercentage/componentPercentageType";
 import CustomLoadingOverlay from "@/components/reusable/CustomLoadingOverlay";
 import { OverlayNoRowsTemplate } from "@/components/reusable/OverlayNoRowsTemplate";
+import SegmentedToggle from "@/components/reusable/SegmentedToggle";
 import { useAppDispatch, useAppSelector } from "@/hooks/useReduxHook";
 import { showToast } from "@/utils/toasterContext";
 import {
@@ -16,38 +17,32 @@ import {
   ICellRendererParams,
   IRowNode,
   ModelUpdatedEvent,
+  ValueSetterParams,
 } from "@ag-grid-community/core";
 import { AgGridReact } from "@ag-grid-community/react";
 import { LoadingButton } from "@mui/lab";
-import {
-  Button,
-  Chip,
-  FormControl,
-  IconButton,
-  InputAdornment,
-  InputLabel,
-  MenuItem,
-  Select,
-  TextField,
-} from "@mui/material";
+import { Button, IconButton, InputAdornment, TextField, Tooltip, Typography } from "@mui/material";
 import SearchIcon from "@mui/icons-material/Search";
 import CloseIcon from "@mui/icons-material/Close";
 import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
 import RestartAltIcon from "@mui/icons-material/RestartAlt";
 import SaveOutlinedIcon from "@mui/icons-material/SaveOutlined";
+import PercentIcon from "@mui/icons-material/Percent";
+import UndoIcon from "@mui/icons-material/Undo";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { leftAlignedColumn } from "@/utils/agGridAlignUtils";
 
 const deviceTypeOptions: { label: string; value: ComponentPercentageDeviceType }[] = [
-  { label: "Swipe Machine", value: "swipeMachine" },
   { label: "Soundbox", value: "soundbox" },
+  { label: "Swipe Machine", value: "swipeMachine" },
 ];
+
+type ViewFilter = "all" | "changed" | "unset";
 
 const normalizePercentageValue = (value: number | string | null | undefined) => {
   if (value === null || value === undefined || value === "" || value === "--") {
     return 0;
   }
-
   const numericValue = Number(value);
   return Number.isNaN(numericValue) ? 0 : numericValue;
 };
@@ -59,14 +54,46 @@ const normalizeComponentRows = (components: MasterComponentPercentageItem[]) =>
     rowId: `${item.component_id}-${index}`,
   }));
 
-const PercentageCellRenderer: React.FC<ICellRendererParams<MasterComponentPercentageItem>> = ({ value }) => (
-  <div className="flex h-full w-full items-center justify-between gap-[8px]">
-    <span className="font-medium text-slate-700">
-      {value === null || value === undefined || value === "" ? "-" : `${value}%`}
-    </span>
-    <EditOutlinedIcon sx={{ fontSize: 16, color: "#94a3b8" }} />
-  </div>
-);
+type GridContext = {
+  originalPercentagesRef: React.MutableRefObject<Map<string, number>>;
+  revertRow: (rowId: string) => void;
+};
+
+const PercentageCellRenderer: React.FC<ICellRendererParams<MasterComponentPercentageItem, any, GridContext>> = ({ value, data, context }) => {
+  const numeric = Number(value);
+  const original = context.originalPercentagesRef.current.get(data?.rowId ?? "");
+  const changed = original !== undefined && numeric !== original;
+  const width = Math.max(0, Math.min(100, Number.isNaN(numeric) ? 0 : numeric));
+
+  return (
+    <div className="flex h-full w-full items-center gap-[10px]">
+      <div className="flex-1 min-w-0 flex flex-col justify-center gap-[3px]">
+        <div className="flex items-baseline gap-[6px] leading-none">
+          <span className={`font-semibold ${numeric ? "text-slate-700" : "text-slate-400"}`}>{Number.isNaN(numeric) ? "-" : `${numeric}%`}</span>
+          {changed && <span className="text-[11px] text-amber-700 line-through">{original}%</span>}
+        </div>
+        <div className="h-[4px] w-full rounded-full bg-slate-100 overflow-hidden">
+          <div className={`h-full rounded-full ${changed ? "bg-amber-500" : "bg-cyan-600"}`} style={{ width: `${width}%` }} />
+        </div>
+      </div>
+      {changed ? (
+        <Tooltip title="Undo change">
+          <IconButton
+            size="small"
+            onClick={(e) => {
+              e.stopPropagation();
+              context.revertRow(data?.rowId ?? "");
+            }}
+          >
+            <UndoIcon sx={{ fontSize: 16, color: "#b45309" }} />
+          </IconButton>
+        </Tooltip>
+      ) : (
+        <EditOutlinedIcon sx={{ fontSize: 16, color: "#94a3b8" }} />
+      )}
+    </div>
+  );
+};
 
 const MasterComponentPercentage: React.FC = () => {
   const dispatch = useAppDispatch();
@@ -75,6 +102,7 @@ const MasterComponentPercentage: React.FC = () => {
   const [rows, setRows] = useState<MasterComponentPercentageItem[]>([]);
   const [deviceType, setDeviceType] = useState<ComponentPercentageDeviceType>("soundbox");
   const [searchText, setSearchText] = useState("");
+  const [viewFilter, setViewFilter] = useState<ViewFilter>("all");
   const [displayedCount, setDisplayedCount] = useState(0);
   const normalizedSearch = searchText.trim().toLowerCase();
 
@@ -86,23 +114,32 @@ const MasterComponentPercentage: React.FC = () => {
   const originalPercentagesRef = useRef(originalPercentages);
   originalPercentagesRef.current = originalPercentages;
 
+  const isChanged = (row?: MasterComponentPercentageItem) =>
+    !!row && Number(row.percentage) !== originalPercentagesRef.current.get(row.rowId ?? "");
+
   const changedCount = useMemo(
     () => rows.filter((row) => Number(row.percentage) !== originalPercentages.get(row.rowId ?? "")).length,
     [rows, originalPercentages],
   );
+  const unsetCount = useMemo(() => rows.filter((row) => !Number(row.percentage)).length, [rows]);
+  const filtersActive = normalizedSearch.length > 0 || viewFilter !== "all";
 
-  const isExternalFilterPresent = useCallback(() => normalizedSearch.length > 0, [normalizedSearch]);
+  const isExternalFilterPresent = useCallback(() => filtersActive, [filtersActive]);
   const doesExternalFilterPass = useCallback(
-    (node: IRowNode<MasterComponentPercentageItem>) =>
-      [node.data?.component, node.data?.component_name].some((value) =>
+    (node: IRowNode<MasterComponentPercentageItem>) => {
+      if (viewFilter === "changed" && !isChanged(node.data)) return false;
+      if (viewFilter === "unset" && Number(node.data?.percentage)) return false;
+      if (!normalizedSearch) return true;
+      return [node.data?.component, node.data?.component_name].some((value) =>
         String(value ?? "").toLowerCase().includes(normalizedSearch),
-      ),
-    [normalizedSearch],
+      );
+    },
+    [normalizedSearch, viewFilter],
   );
 
   useEffect(() => {
     gridRef.current?.api?.onFilterChanged();
-  }, [normalizedSearch]);
+  }, [normalizedSearch, viewFilter]);
 
   useEffect(() => {
     dispatch(fetchMasterComponentPercentageAsync({ deviceType }));
@@ -113,6 +150,32 @@ const MasterComponentPercentage: React.FC = () => {
       setRows(normalizeComponentRows(components));
     }
   }, [components]);
+
+  // Warn before leaving the page with unsaved edits.
+  useEffect(() => {
+    if (!changedCount) return;
+    const handler = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", handler);
+    return () => window.removeEventListener("beforeunload", handler);
+  }, [changedCount]);
+
+  const percentageValueSetter = (params: ValueSetterParams<MasterComponentPercentageItem>) => {
+    const raw = params.newValue;
+    if (raw === null || raw === undefined || raw === "") {
+      params.data.percentage = 0;
+      return true;
+    }
+    const numeric = Number(raw);
+    if (Number.isNaN(numeric) || numeric < 0 || numeric > 100) {
+      showToast("Percentage must be between 0 and 100", "error");
+      return false;
+    }
+    params.data.percentage = Math.round(numeric * 100) / 100;
+    return true;
+  };
 
   const columnDefs = useMemo<ColDef<MasterComponentPercentageItem>[]>(
     () => [
@@ -126,7 +189,8 @@ const MasterComponentPercentage: React.FC = () => {
         headerName: "Part Code",
         field: "component",
         flex: 1,
-      
+        minWidth: 130,
+        cellClass: "font-[500]",
         ...leftAlignedColumn,
       },
       {
@@ -145,9 +209,10 @@ const MasterComponentPercentage: React.FC = () => {
         singleClickEdit: true,
         cellEditor: "agNumberCellEditor",
         cellEditorParams: { min: 0, max: 100, precision: 2 },
+        valueSetter: percentageValueSetter,
         cellRenderer: PercentageCellRenderer,
         ...leftAlignedColumn,
-        width: 180,
+        width: 220,
         cellClassRules: {
           "percentage-cell-changed": (params: CellClassParams<MasterComponentPercentageItem>) =>
             Number(params.value) !== originalPercentagesRef.current.get(params.data?.rowId ?? ""),
@@ -157,37 +222,48 @@ const MasterComponentPercentage: React.FC = () => {
     [],
   );
 
-  const defaultColDef = useMemo<ColDef>(() => {
-    return {
+  const defaultColDef = useMemo<ColDef>(
+    () => ({
       filter: false,
       sortable: false,
       suppressHeaderMenuButton: true,
-    };
-  }, []);
+    }),
+    [],
+  );
 
   const syncRowsFromGrid = () => {
     const nextRows: MasterComponentPercentageItem[] = [];
     gridRef.current?.api.forEachNode((node) => {
-      if (node.data) {
-        nextRows.push(node.data);
-      }
+      if (node.data) nextRows.push(node.data);
     });
     setRows(nextRows);
   };
+
+  const revertRow = useCallback((rowId: string) => {
+    const node = gridRef.current?.api.getRowNode(rowId);
+    const original = originalPercentagesRef.current.get(rowId);
+    if (node && original !== undefined) node.setDataValue("percentage", original);
+  }, []);
+
+  const gridContext = useMemo<GridContext>(() => ({ originalPercentagesRef, revertRow }), [revertRow]);
 
   const handleModelUpdated = (event: ModelUpdatedEvent<MasterComponentPercentageItem>) => {
     setDisplayedCount(event.api.getDisplayedRowCount());
   };
 
   const handleReset = () => {
+    if (changedCount && !window.confirm(`Discard ${changedCount} unsaved change${changedCount > 1 ? "s" : ""}?`)) return;
     setRows(normalizeComponentRows(components ?? []));
+    setViewFilter("all");
   };
 
   const handleDeviceTypeChange = (nextDeviceType: ComponentPercentageDeviceType) => {
+    if (nextDeviceType === deviceType) return;
     if (changedCount && !window.confirm("You have unsaved changes. Discard them and switch device type?")) {
       return;
     }
     setSearchText("");
+    setViewFilter("all");
     setDeviceType(nextDeviceType);
   };
 
@@ -196,9 +272,7 @@ const MasterComponentPercentage: React.FC = () => {
 
     const currentRows: MasterComponentPercentageItem[] = [];
     gridRef.current?.api.forEachNode((node) => {
-      if (node.data) {
-        currentRows.push(node.data);
-      }
+      if (node.data) currentRows.push(node.data);
     });
 
     if (!currentRows.length) {
@@ -215,7 +289,6 @@ const MasterComponentPercentage: React.FC = () => {
         showToast("Please enter a valid percentage for all components", "error");
         return;
       }
-
       componentCodes.push(row.component);
       percentages.push(percentageValue);
     }
@@ -229,52 +302,67 @@ const MasterComponentPercentage: React.FC = () => {
     ).then((res: any) => {
       if (res.payload?.data?.success) {
         showToast(res.payload.data.message, "success");
+        setViewFilter("all");
         dispatch(fetchMasterComponentPercentageAsync({ deviceType }));
       }
     });
   };
 
+  // Ctrl/Cmd + S saves.
+  const submitRef = useRef(handleSubmit);
+  submitRef.current = handleSubmit;
+  const canSave = !!changedCount && !insertLoading && !fetchLoading;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+        e.preventDefault();
+        if (canSave) submitRef.current();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [canSave]);
+
+  const viewOptions = [
+    { value: "all", label: `All (${rows.length})`, minWidth: 80 },
+    { value: "changed", label: `Changed (${changedCount})`, minWidth: 100 },
+    { value: "unset", label: `Not set (${unsetCount})`, minWidth: 100 },
+  ];
+
   return (
     <div className="h-full bg-white flex flex-col">
       <style>{`.percentage-cell-changed { background-color: #fffbeb; box-shadow: inset 3px 0 0 #f59e0b; }`}</style>
 
-      <div className="px-[20px] py-[12px] border-b border-neutral-200 flex items-center justify-between gap-[12px] flex-wrap">
+      {/* Header */}
+      <div className="px-[20px] h-[64px] shrink-0 border-b border-neutral-200 bg-neutral-50 flex items-center justify-between gap-[12px]">
+        <div className="flex items-center gap-[12px]">
+          <div className="h-[36px] w-[36px] rounded-md bg-cyan-100 text-cyan-700 flex items-center justify-center">
+            <PercentIcon fontSize="small" />
+          </div>
+          <div>
+            <Typography component="h1" fontSize={17} fontWeight={600} className="text-slate-700 leading-tight">
+              Component Percentage
+            </Typography>
+            <Typography fontSize={12} className="text-slate-500">
+              Set the percentage for each component per device type
+            </Typography>
+          </div>
+        </div>
+        <SegmentedToggle
+          value={deviceType}
+          options={deviceTypeOptions.map((o) => ({ value: o.value, label: o.label, minWidth: 120 }))}
+          onChange={(v) => handleDeviceTypeChange(v as ComponentPercentageDeviceType)}
+        />
+      </div>
+
+      {/* Toolbar */}
+      <div className="px-[20px] py-[10px] shrink-0 border-b border-neutral-200 flex items-center justify-between gap-[12px] flex-wrap">
         <div className="flex items-center gap-[12px] flex-wrap">
-          <FormControl size="small" sx={{ width: 200 }}>
-            <InputLabel id="component-percentage-device-type-label">Device Type</InputLabel>
-            <Select
-              labelId="component-percentage-device-type-label"
-              id="component-percentage-device-type"
-              value={deviceType}
-              label="Device Type"
-              onChange={(event) => handleDeviceTypeChange(event.target.value as ComponentPercentageDeviceType)}
-            >
-              {deviceTypeOptions.map((option) => (
-                <MenuItem key={option.value} value={option.value}>
-                  {option.label}
-                </MenuItem>
-              ))}
-            </Select>
-          </FormControl>
-          <Chip
-            size="small"
-            label={normalizedSearch ? `${displayedCount} of ${rows.length}` : `${rows.length} components`}
-            sx={{ height: 22, fontSize: 12, fontWeight: 500 }}
-          />
-          {changedCount > 0 && (
-            <Chip
-              size="small"
-              variant="outlined"
-              label={`${changedCount} unsaved`}
-              sx={{
-                height: 22,
-                fontSize: 12,
-                fontWeight: 600,
-                color: "#b45309",
-                backgroundColor: "#fffbeb",
-                borderColor: "#fde68a",
-              }}
-            />
+          <SegmentedToggle value={viewFilter} options={viewOptions} onChange={(v) => setViewFilter(v as ViewFilter)} />
+          {filtersActive && (
+            <span className="text-[12px] text-slate-500">
+              Showing {displayedCount} of {rows.length}
+            </span>
           )}
         </div>
 
@@ -304,19 +392,22 @@ const MasterComponentPercentage: React.FC = () => {
         />
       </div>
 
-      <div className="ag-theme-quartz flex-1 overflow-hidden">
+      <div className="ag-theme-quartz flex-1 min-h-0 overflow-hidden">
         <AgGridReact
           ref={gridRef}
           rowData={rows}
           columnDefs={columnDefs}
           defaultColDef={defaultColDef}
+          context={gridContext}
           getRowId={(params) => params.data.rowId ?? `${params.data.component_id}-${params.data.component}`}
           loading={fetchLoading}
           loadingOverlayComponent={CustomLoadingOverlay}
           overlayNoRowsTemplate={OverlayNoRowsTemplate}
           pagination={false}
+          rowHeight={48}
           stopEditingWhenCellsLoseFocus
           enterNavigatesVerticallyAfterEdit
+          enableCellTextSelection
           isExternalFilterPresent={isExternalFilterPresent}
           doesExternalFilterPass={doesExternalFilterPass}
           onModelUpdated={handleModelUpdated}
@@ -324,30 +415,25 @@ const MasterComponentPercentage: React.FC = () => {
         />
       </div>
 
-      <div className="h-[56px] border-t border-neutral-200 px-[20px] flex items-center justify-between gap-[12px]">
+      {/* Footer */}
+      <div className="h-[60px] shrink-0 border-t border-neutral-200 bg-neutral-50 px-[20px] flex items-center justify-between gap-[12px]">
         <span className="text-[13px] text-slate-500">
-          {changedCount
-            ? `${changedCount} component${changedCount > 1 ? "s" : ""} changed`
-            : "Click a percentage to edit it"}
+          {changedCount ? (
+            <span className="text-amber-700 font-medium">
+              {changedCount} unsaved change{changedCount > 1 ? "s" : ""}
+            </span>
+          ) : (
+            <>
+              Click a percentage to edit · <kbd className="px-[5px] py-[1px] rounded border border-slate-300 bg-white text-[11px]">Enter</kbd> moves to the next row ·{" "}
+              <kbd className="px-[5px] py-[1px] rounded border border-slate-300 bg-white text-[11px]">Ctrl+S</kbd> saves
+            </>
+          )}
         </span>
         <div className="flex items-center gap-[10px]">
-          <Button
-            variant="text"
-            color="inherit"
-            startIcon={<RestartAltIcon />}
-            onClick={handleReset}
-            disabled={!changedCount || insertLoading}
-          >
-            Reset
+          <Button variant="outlined" color="inherit" startIcon={<RestartAltIcon />} onClick={handleReset} disabled={!changedCount || insertLoading}>
+            Discard
           </Button>
-          <LoadingButton
-            loading={insertLoading}
-            variant="contained"
-            disableElevation
-            startIcon={<SaveOutlinedIcon />}
-            onClick={handleSubmit}
-            disabled={fetchLoading || !rows.length}
-          >
+          <LoadingButton loading={insertLoading} loadingPosition="start" variant="contained" disableElevation startIcon={<SaveOutlinedIcon />} onClick={handleSubmit} disabled={!canSave}>
             Save{changedCount ? ` (${changedCount})` : ""}
           </LoadingButton>
         </div>

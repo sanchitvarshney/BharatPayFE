@@ -194,13 +194,12 @@ const MaterialRequestDeviceApprovalDrawer: React.FC<Props> = ({
 
     try {
       const response: any = await dispatch(isExistItemOnLocation(payload));
+      if (response?.payload?.data?.success) return true;
 
-      if (response?.payload?.data?.success) {
-        return true;
-      } else {
-        showToast(response?.payload?.data?.message, "error");
-        return false;
+      if (!isExistItemOnLocation.rejected.match(response)) {
+        showToast(response?.payload?.data?.message || "Device not found in this location", "error");
       }
+      return false;
     } catch (error:any) {
       showToast(error?.message || "An error occurred while checking item existence.", "error");
       return false;

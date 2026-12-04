@@ -1,5 +1,6 @@
+import MuiTooltip from "@/components/reusable/MuiTooltip";
+import ReportSidePanel, { ReportField } from "@/components/report/ReportSidePanel";
 import { Icons } from "@/components/icons";
-import { Button } from "@/components/ui/button";
 import { LoadingButton } from "@mui/lab";
 import { AgGridReact } from "@ag-grid-community/react";
 import React, { useRef, useState } from "react";
@@ -27,7 +28,6 @@ const R15Report: React.FC = () => {
   });
   const [location, setLocation] = useState<any>(null);
   const gridRef = useRef<AgGridReact<any>>(null);
-  const [colapse, setcolapse] = useState<boolean>(false);
   const [pageSize, setPageSize] = useState<number>(20);
   const [currentPage, setCurrentPage] = useState<number>(1);
     const { emitR15Report,isConnected } = useSocketContext();
@@ -96,85 +96,67 @@ const R15Report: React.FC = () => {
   };
 
   return (
-    <div className="  h-[calc(100vh-100px)] bg-white">
-      <div className={` h-full flex relative   `}>
-        <div
-          className={` transition-all h-full ${
-            colapse ? "min-w-0 max-w-[0px]" : "min-w-[400px] max-w-[400px] "
-          }  overflow-y-auto overflow-x-hidden border-r border-neutral-400/70   `}
-        >
-          <div
-            className={`transition-all ${
-              colapse ? "left-0" : "left-[400px]"
-            } w-[16px] p-0  h-full top-0 bottom-0 absolute rounded-none  text-slate-600 z-[10] flex items-center justify-center`}
-          >
-            <Button
-              onClick={() => setcolapse(!colapse)}
-              className={`transition-all w-[16px] p-0 py-[35px] bg-neutral-200  rounded-none hover:bg-neutral-300/50 text-slate-600 hover:h-full shadow-sm shadow-neutral-400 duration-300   `}
+    <div className="bg-white h-[calc(100vh-100px)] flex overflow-hidden">
+      <ReportSidePanel
+        code="R15"
+        title="Physical Quantity Report"
+        subtitle="Filter by date range and location"
+        railActions={[
+          { label: "Search", icon: <Icons.search fontSize="small" />, onClick: getreport, loading: r15ReportLoading },
+          { label: "Download", icon: <Icons.download fontSize="small" />, onClick: onBtExport, disabled: !isConnected },
+        ]}
+        footer={
+          <>
+            <MuiTooltip title={isConnected ? "Download full report as Excel" : "Download unavailable: not connected"} placement="top">
+              <span>
+                <LoadingButton
+                  variant="outlined"
+                  disabled={!isConnected}
+                  onClick={() => onBtExport()}
+                  startIcon={<Icons.download fontSize="small" />}
+                >
+                  Download
+                </LoadingButton>
+              </span>
+            </MuiTooltip>
+            <LoadingButton
+              loadingPosition="start"
+              loading={r15ReportLoading}
+              onClick={getreport}
+              startIcon={<Icons.search fontSize="small" />}
+              variant="contained"
+              disableElevation
             >
-              {colapse ? (
-                <Icons.right fontSize="small" />
-              ) : (
-                <Icons.left fontSize="small" />
-              )}
-            </Button>
-          </div>
-          <div className="p-[20px] ">
-            <div className="flex flex-col gap-[20px]">
-              <RangeSelect
-                value={dateRange}
-                onChange={handleDateChange}
-                disabledDate={(current) => {
-                  return current ? current > dayjs() : false;
-                }}
-                format="DD/MM/YYYY"
-                presets={rangePresets}
-                placeholder={["Start Date", "End Date"]}
-              />
-              <SelectLocation
-                value={location}
-                onChange={(e) => setLocation(e)}
-                label="-- Location --"
-              />
-            </div>
-            <div className="mt-[20px] flex items-center justify-between">
-              <LoadingButton
-                onClick={getreport}
-                loading={r15ReportLoading}
-                loadingPosition="start"
-                startIcon={<Icons.search fontSize="small" />}
-                variant="contained"
-              >
-                Search
-              </LoadingButton>
-              <LoadingButton
-                disabled={!isConnected}
-                variant="contained"
-                color="primary"
-                style={{
-                  borderRadius: "50%",
-                  width: 40,
-                  height: 40,
-                  minWidth: 0,
-                  padding: 0,
-                }}
-                onClick={() => onBtExport()}
-                size="small"
-                sx={{ zIndex: 1 }}
-              >
-                <Icons.download />
-              </LoadingButton>
-            </div>
-          </div>
-        </div>
-        <div className="w-full">
-          <R15ReportTable
-            gridRef={gridRef}
-            handlePageChange={handlePageChange}
-            handlePageSizeChange={handlePageSizeChange}
-            pageSize={pageSize}
+              Search
+            </LoadingButton>
+          </>
+        }
+      >
+        <ReportField label="Date Range" required>
+          <RangeSelect
+            className="!h-[40px]"
+            value={dateRange}
+            onChange={handleDateChange}
+            disabledDate={(current) => {
+              return current ? current > dayjs() : false;
+            }}
+            format="DD/MM/YYYY"
+            presets={rangePresets}
+            placeholder={["Start date", "End date"]}
           />
-        </div>
+        </ReportField>
+        <ReportField label="Location" required>
+          <SelectLocation value={location} onChange={(e) => setLocation(e)} label="Select location" />
+        </ReportField>
+      </ReportSidePanel>
+
+      <div className="flex-1 min-w-0">
+        <R15ReportTable
+          gridRef={gridRef}
+          handlePageChange={handlePageChange}
+          handlePageSizeChange={handlePageSizeChange}
+          pageSize={pageSize}
+        />
       </div>
     </div>
   );

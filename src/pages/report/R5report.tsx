@@ -6,14 +6,7 @@ import dayjs, { Dayjs } from "dayjs";
 import { AgGridReact } from "@ag-grid-community/react";
 
 import SelectSku, { DeviceType } from "@/components/reusable/SelectSku";
-import {
-  Divider,
-  Drawer,
-  FormControl,
-  InputLabel,
-  MenuItem,
-  Select,
-} from "@mui/material";
+import { Divider, Drawer, MenuItem, Select } from "@mui/material";
 import LoadingButton from "@mui/lab/LoadingButton";
 import { showToast } from "@/utils/toasterContext";
 import { useAppDispatch, useAppSelector } from "@/hooks/useReduxHook";
@@ -25,8 +18,8 @@ import R5ReportTable from "@/table/report/R5ReportTable";
 import R5ReportDetail from "@/table/report/R5ReportDetail";
 import { rangePresets } from "@/utils/rangePresets";
 import { Icons } from "@/components/icons";
-import { Button } from "@/components/ui/button";
 import MuiTooltip from "@/components/reusable/MuiTooltip";
+import ReportSidePanel, { ReportField } from "@/components/report/ReportSidePanel";
 
 dayjs.extend(customParseFormat);
 const { RangePicker } = DatePicker;
@@ -76,7 +69,6 @@ import { useSocketContext } from "@/components/context/SocketContext";
 //   XLSX.writeFile(workbook, "DisatchReport.xlsx");
 // };
 const R5report: React.FC = () => {
-  const [colapse, setcolapse] = useState<boolean>(false);
   const dispatch = useAppDispatch();
   const { r5reportLoading, r5reportDetail } = useAppSelector(
     (state) => state.report
@@ -170,156 +162,131 @@ const R5report: React.FC = () => {
       );
     }
   };
+  const canSearch = filter === "DEVICE" ? !!device : !!date.from && !!date.to;
+  const handleSearch = () => {
+    if (filter === "DEVICE") {
+      if (!device) {
+        showToast("Please select a device", "error");
+      } else {
+        dispatch(
+          getr5Report({
+            type: "DEVICE",
+            device: device?.id,
+            deviceType: type,
+            page: 1,
+            limit: pageSize,
+          })
+        );
+      }
+    }
+    if (filter === "DATE") {
+      if (!date.from || !date.to) {
+        showToast("Please select a date", "error");
+      } else {
+        dispatch(
+          getr5Report({
+            type: "DATE",
+            from: dayjs(date.from).format("DD-MM-YYYY"),
+            to: dayjs(date.to).format("DD-MM-YYYY"),
+            deviceType: type,
+            page: 1,
+            limit: pageSize,
+          })
+        );
+      }
+    }
+  };
   return (
     <>
       <Drawer anchor="right" open={open} onClose={handleClose}>
-        <div className="h-[50px] min-w-[80vw]  flex items-center justify-between px-[10px] gap-[5px]">
-          <div>
+        <div className="h-[50px] min-w-[80vw] flex items-center justify-between px-[10px] gap-[5px] bg-neutral-50">
+          <div className="flex items-center gap-[8px] text-[15px] font-semibold text-slate-700">
             <IconButton onClick={handleClose} size="small">
               <CloseIcon fontSize="small" />
             </IconButton>
             #{txn}
           </div>
-          <IconButton disabled={!r5reportDetail} onClick={onBtExport}>
-            <Icons.download />
-          </IconButton>
+          <MuiTooltip title="Export detail to Excel" placement="left">
+            <span>
+              <IconButton disabled={!r5reportDetail} onClick={onBtExport}>
+                <Icons.download />
+              </IconButton>
+            </span>
+          </MuiTooltip>
         </div>
         <Divider />
         <R5ReportDetail />
       </Drawer>
-      <div className="bg-white h-[calc(100vh-100px)] overflow-x-hidden relative flex">
-        <div
-          className={`transition-all flex flex-col gap-[10px] h-[calc(100vh-100px)]  border-r border-neutral-300   ${
-            colapse ? "min-w-0 max-w-0" : "min-w-[400px] max-w-[400px] "
-          }`}
-        >
-          <div
-            className={`transition-all ${
-              colapse ? "left-0" : "left-[400px]"
-            } w-[16px] p-0  h-full top-0 bottom-0 absolute rounded-none  text-slate-600 z-[10] flex items-center justify-center`}
-          >
-            <Button
-              onClick={() => setcolapse(!colapse)}
-              className={`transition-all w-[16px] p-0 py-[35px] bg-neutral-200  rounded-none hover:bg-neutral-300/50 text-slate-600 hover:h-full shadow-sm shadow-neutral-400 duration-300   `}
-            >
-              {colapse ? (
-                <Icons.right fontSize="small" />
-              ) : (
-                <Icons.left fontSize="small" />
-              )}
-            </Button>
-          </div>
-          <div className="flex flex-col gap-[20px]  mt-[20px] p-[20px] overflow-hidden">
-            <FormControl fullWidth>
-              <InputLabel id="demo-simple-select-label">Device Type</InputLabel>
-              <Select
-                value={type}
-                onChange={(e) => setType(e.target.value)}
-                labelId="demo-simple-select-label"
-                id="demo-simple-select"
-                label="Device Type"
-              >
-                <MenuItem value={"soundBox"}>Sound Box</MenuItem>
-                <MenuItem value={"swipeMachine"}>Swipe Machine</MenuItem>
-              </Select>
-            </FormControl>
-            <FormControl fullWidth>
-              <InputLabel id="demo-simple-select-label">Filter By</InputLabel>
-              <Select
-                value={filter}
-                onChange={(e) => setFilter(e.target.value)}
-                labelId="demo-simple-select-label"
-                id="demo-simple-select"
-                label="Filter By"
-              >
-                <MenuItem value={"DEVICE"}>SKU</MenuItem>
-                <MenuItem value={"DATE"}>Date</MenuItem>
-              </Select>
-            </FormControl>
-            {filter === "DEVICE" && (
-              <SelectSku
-                varient="outlined"
-                onChange={(e) => setDevice(e)}
-                value={device}
-              />
-            )}
-            {filter === "DATE" && (
-              <RangePicker
-                className="w-full  h-[50px] border-2 rounded-lg border-neutral-300 rounded-0 "
-                presets={rangePresets}
-                onChange={handleDateChange}
-                disabledDate={(current) => current && current > dayjs()}
-                placeholder={["Start date", "End Date"]}
-                value={date.from && date.to ? [date.from, date.to] : null} // Set value based on `from` and `to`
-                format="DD-MM-YYYY" // Update with your desired format
-              />
-            )}
-            <div className="flex items-center justify-between">
+      <div className="bg-white h-[calc(100vh-100px)] flex overflow-hidden">
+        <ReportSidePanel
+          code="R5"
+          title="Dispatch Report"
+          subtitle="Filter dispatches by SKU or date range"
+          railActions={[
+            { label: "Search", icon: <Icons.search fontSize="small" />, onClick: handleSearch, disabled: !canSearch, loading: r5reportLoading },
+            { label: "Download", icon: <Icons.download fontSize="small" />, onClick: onBtExportDetail, disabled: !isConnected },
+          ]}
+          footer={
+            <>
+              <MuiTooltip title={isConnected ? "Download full report as Excel" : "Download unavailable: not connected"} placement="top">
+                <span>
+                  <LoadingButton
+                    variant="outlined"
+                    disabled={!isConnected}
+                    onClick={onBtExportDetail}
+                    startIcon={<Icons.download fontSize="small" />}
+                  >
+                    Download
+                  </LoadingButton>
+                </span>
+              </MuiTooltip>
               <LoadingButton
-                loading={r5reportLoading}
-                variant="contained"
-                startIcon={<Icons.search fontSize="small" />}
                 loadingPosition="start"
-                onClick={() => {
-                  if (filter === "DEVICE") {
-                    if (!device) {
-                      showToast("Please select a device", "error");
-                    } else {
-                      dispatch(
-                        getr5Report({
-                          type: "DEVICE",
-                          device: device?.id,
-                          deviceType: type,
-                          page: 1,
-                          limit: pageSize,
-                        })
-                      );
-                    }
-                  }
-                  if (filter === "DATE") {
-                    if (!date.from || !date.to) {
-                      showToast("Please select a date", "error");
-                    } else {
-                      dispatch(
-                        getr5Report({
-                          type: "DATE",
-                          from: dayjs(date.from).format("DD-MM-YYYY"),
-                          to: dayjs(date.to).format("DD-MM-YYYY"),
-                          deviceType: type,
-                          page: 1,
-                          limit: pageSize,
-                        })
-                      );
-                    }
-                  }
-                }}
+                loading={r5reportLoading}
+                disabled={!canSearch}
+                variant="contained"
+                disableElevation
+                startIcon={<Icons.search fontSize="small" />}
+                onClick={handleSearch}
               >
                 Search
               </LoadingButton>
+            </>
+          }
+        >
+          <ReportField label="Device Type">
+            <Select size="small" fullWidth value={type} onChange={(e) => setType(e.target.value)} sx={{ height: 40 }}>
+              <MenuItem value={"soundBox"}>Sound Box</MenuItem>
+              <MenuItem value={"swipeMachine"}>Swipe Machine</MenuItem>
+            </Select>
+          </ReportField>
+          <ReportField label="Filter By">
+            <Select size="small" fullWidth value={filter} onChange={(e) => setFilter(e.target.value)} sx={{ height: 40 }}>
+              <MenuItem value={"DEVICE"}>SKU</MenuItem>
+              <MenuItem value={"DATE"}>Date</MenuItem>
+            </Select>
+          </ReportField>
+          {filter === "DEVICE" && (
+            <ReportField label="SKU" required>
+              <SelectSku varient="outlined" size="small" label="Select SKU" onChange={(e) => setDevice(e)} value={device} />
+            </ReportField>
+          )}
+          {filter === "DATE" && (
+            <ReportField label="Date Range" required>
+              <RangePicker
+                className="w-full h-[40px]"
+                presets={rangePresets}
+                onChange={handleDateChange}
+                disabledDate={(current) => current && current > dayjs()}
+                placeholder={["Start date", "End date"]}
+                value={date.from && date.to ? [date.from, date.to] : null}
+                format="DD-MM-YYYY"
+              />
+            </ReportField>
+          )}
+        </ReportSidePanel>
 
-              <MuiTooltip title="Download" placement="right">
-                <LoadingButton
-                  variant="contained"
-                  disabled={!isConnected}
-                  onClick={onBtExportDetail}
-                  color="primary"
-                  style={{
-                    borderRadius: "50%",
-                    width: 30,
-                    height: 30,
-                    minWidth: 0,
-                    padding: 0,
-                  }}
-                  size="small"
-                  sx={{ zIndex: 1 }}
-                >
-                  <Icons.download fontSize="small" />
-                </LoadingButton>
-              </MuiTooltip>
-            </div>
-          </div>
-        </div>
-        <div className="w-full">
+        <div className="flex-1 min-w-0">
           <R5ReportTable
             setTxn={setTxn}
             setOpen={setOpen}
