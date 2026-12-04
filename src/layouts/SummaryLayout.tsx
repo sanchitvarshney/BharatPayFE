@@ -8,7 +8,6 @@ import { useLocation, useNavigate } from "react-router-dom";
 import SummarizeIcon from "@mui/icons-material/Summarize";
 import CreditScoreIcon from "@mui/icons-material/CreditScore";
 import AssignmentTurnedInIcon from "@mui/icons-material/AssignmentTurnedIn";
-
 import { useAppSelector } from "@/hooks/useReduxHook";
 import { useDispatch } from "react-redux";
 import { setTabValue } from "@/features/summarySlice/billingSlices";
@@ -19,13 +18,11 @@ type Props = {
 
 const tabRoutes = [
   "/billing",
-   "/billing/material-purchase",
-    "/billing/dispatch",
+  "/billing/material-purchase",
+  "/billing/dispatch",
   "/billing/assembly-and-trc",
   "/billing/speaker-assembly",
   "/billing/trc",
- 
- 
 ];
 
 const tabData = [
@@ -33,11 +30,11 @@ const tabData = [
     label: "Billing Summary",
     icon: <CreditScoreIcon />,
   },
-    {
+  {
     label: "Material Purchase",
     icon: <SummarizeIcon />,
   },
-    {
+  {
     label: "Dispatch",
     icon: <SummarizeIcon />,
   },
@@ -53,8 +50,6 @@ const tabData = [
     label: "TRC",
     icon: <SummarizeIcon />,
   },
-
-
 ];
 
 const SummaryLayout: React.FC<Props> = ({ children }) => {
@@ -66,6 +61,8 @@ const SummaryLayout: React.FC<Props> = ({ children }) => {
   const tabValue = useAppSelector((state) => state.summary.tabValue);
 
   const isPreviousBilling = location.pathname === "/previous-billing";
+  // Main tab order: 0 = Billing, 1 = Previous Billing
+  const mainTabValue = isPreviousBilling ? 1 : 0;
 
   const currentTabIndex = Math.max(tabRoutes.indexOf(location.pathname), 0);
 
@@ -91,7 +88,7 @@ const SummaryLayout: React.FC<Props> = ({ children }) => {
   }, [isData, currentTabIndex, navigate]);
 
   /**
-   * Create / Previous Billing tabs.
+   * Billing / Previous Billing tabs.
    */
   const handleMainTabChange = (
     _event: React.SyntheticEvent,
@@ -141,7 +138,7 @@ const SummaryLayout: React.FC<Props> = ({ children }) => {
           }}
           variant="scrollable"
           scrollButtons="auto"
-          value={isPreviousBilling ? 1 : 0}
+          value={mainTabValue}
           onChange={handleMainTabChange}
         >
           <Tab
