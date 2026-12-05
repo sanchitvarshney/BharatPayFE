@@ -126,6 +126,7 @@ import WrongDeviceMin from "./pages/Dispatch/WrongDeviceMin";
 import FormLayout from "./layouts/WrongDeviceMINLayout";
 import WrongDeviceMinReport from "./pages/Dispatch/WrongDeviceMinReport";
 import DeletionMonoPage from "./pages/master/DeletionMonoPage";
+import CruddleIn from "./pages/cruddle/CruddleIn";
 import AddPartCodeLayout from "./layouts/AddPartCodeLayout";
 import TransferPartData from "./pages/tranferPartCode/TransferPartData";
 import WorkersReports from "./pages/areaReport/WorkersReports";
@@ -393,6 +394,14 @@ export const router = createBrowserRouter([
           </MainLayout>
         ),
         path: "/master-mono-delete",
+      },
+      {
+        element: (
+          <MainLayout>
+            <CruddleIn />
+          </MainLayout>
+        ),
+        path: "/cruddle-in",
       },
       {
         element: (
