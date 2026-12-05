@@ -768,7 +768,7 @@ export const router = createBrowserRouter([
             </ProcurementLayout>
           </MainLayout>
         ),
-        path: "/procurement/completed",
+        path: "/procurement/status",
       },
       {
         element: (
