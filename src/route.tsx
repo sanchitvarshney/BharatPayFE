@@ -126,7 +126,7 @@ import WrongDeviceMin from "./pages/Dispatch/WrongDeviceMin";
 import FormLayout from "./layouts/WrongDeviceMINLayout";
 import WrongDeviceMinReport from "./pages/Dispatch/WrongDeviceMinReport";
 import DeletionMonoPage from "./pages/master/DeletionMonoPage";
-import CruddleIn from "./pages/cruddle/CruddleIn";
+import CradleIn from "./pages/cradle/CradleIn";
 import AddPartCodeLayout from "./layouts/AddPartCodeLayout";
 import TransferPartData from "./pages/tranferPartCode/TransferPartData";
 import WorkersReports from "./pages/areaReport/WorkersReports";
@@ -398,10 +398,10 @@ export const router = createBrowserRouter([
       {
         element: (
           <MainLayout>
-            <CruddleIn />
+            <CradleIn />
           </MainLayout>
         ),
-        path: "/cruddle-in",
+        path: "/cradle-in",
       },
       {
         element: (

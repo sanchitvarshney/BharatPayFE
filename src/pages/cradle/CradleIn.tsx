@@ -36,7 +36,7 @@ const beep = (ok: boolean) => {
   }
 };
 
-const CruddleIn: React.FC = () => {
+const CradleIn: React.FC = () => {
   const inputRef = useRef<HTMLInputElement>(null);
   const lastKeyAt = useRef(0);
   const burstFast = useRef(true);
@@ -68,13 +68,13 @@ const CruddleIn: React.FC = () => {
       if (idleTimer.current) clearTimeout(idleTimer.current);
       if (!value || loading) return;
       if (value.length < MIN_SERIAL_LENGTH) return finish(value, false, "Serial number is too short");
-      if (doneSerials.current.has(value)) return finish(value, false, "Already cruddled in");
+      if (doneSerials.current.has(value)) return finish(value, false, "Already cradled in");
 
       setLoading(true);
       try {
         const { data } = await axiosInstance.post("/swipeMachine/cruddle-in", { serial: value });
-        if (data?.success) finish(value, true, messageOf(data?.message) || "Cruddled in successfully");
-        else finish(value, false, messageOf(data?.message) || "Cruddle in failed");
+        if (data?.success) finish(value, true, messageOf(data?.message) || "Cradled in successfully");
+        else finish(value, false, messageOf(data?.message) || "Cradle in failed");
       } catch (error: any) {
         finish(value, false, messageOf(error?.response?.data?.message) || error?.message || "Something went wrong");
       } finally {
@@ -131,7 +131,7 @@ const CruddleIn: React.FC = () => {
             </div>
             <div>
               <Typography component="h1" fontSize={20} fontWeight={600} className="text-slate-800 leading-tight">
-                Cruddle In
+                Cradle In
               </Typography>
               <Typography fontSize={13} className="text-slate-500">
                 Scan a swipe machine to record it as IN
@@ -222,7 +222,7 @@ const CruddleIn: React.FC = () => {
               </div>
               <div className="min-w-0 flex-1">
                 <Typography fontSize={18} fontWeight={700} className={result.ok ? "text-green-800" : "text-red-800"}>
-                  {result.ok ? "Cruddled In" : "Not Cruddled In"}
+                  {result.ok ? "Cradled In" : "Not Cradled In"}
                 </Typography>
                 <Typography fontSize={12} className="text-slate-500">
                   Last scan · {result.time}
@@ -262,4 +262,4 @@ const CruddleIn: React.FC = () => {
   );
 };
 
-export default CruddleIn;
+export default CradleIn;
