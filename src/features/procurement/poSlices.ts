@@ -218,11 +218,13 @@ const procurementPoSlice = createSlice({
       })
       .addCase(getListofPo.fulfilled, (state, action) => {
         state.loading = false;
- 
-        state.managePoData = action.payload.data;
+        const body: any = action.payload?.data;
+        // No records → clear, so rows from the previous search don't stay on screen
+        state.managePoData = body?.success !== false && Array.isArray(body?.data) ? body : [];
       })
       .addCase(getListofPo.rejected, (state, action) => {
         state.loading = false;
+        state.managePoData = [];
         state.error = action.error.message;
       })
       .addCase(uploadMinInvoice.pending, (state) => {
@@ -270,11 +272,13 @@ const procurementPoSlice = createSlice({
       })
       .addCase(getListofCompletedPo.fulfilled, (state, action) => {
         state.loading = false;
- 
-        state.completedPoData = action.payload.data;
+        const body: any = action.payload?.data;
+        // No records → clear, so rows from the previous search don't stay on screen
+        state.completedPoData = body?.success !== false && Array.isArray(body?.data) ? body : [];
       })
       .addCase(getListofCompletedPo.rejected, (state, action) => {
         state.loading = false;
+        state.completedPoData = [];
         state.error = action.error.message;
       })
       .addCase(getPODetail.pending, (state) => {

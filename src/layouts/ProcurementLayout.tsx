@@ -14,7 +14,7 @@ const ProcurementLayout: React.FC<Props> = ({ children }) => {
   const location = useLocation();
 
   // Determine the active tab based on the current route
-  const tabRoutes = ["/procurement/create", "/procurement/manage","/procurement/completed"];
+  const tabRoutes = ["/procurement/create", "/procurement/manage","/procurement/status"];
   const currentTabIndex = tabRoutes.indexOf(location.pathname);
 
   const handleChange = (_: React.SyntheticEvent, newValue: number) => {
@@ -59,7 +59,7 @@ const ProcurementLayout: React.FC<Props> = ({ children }) => {
             label={
               <div className="flex items-center gap-[10px]">
                 <ManageHistoryIcon fontSize="small" />
-                Completed PO
+                PO Status
               </div>
             }
           />
