@@ -1,27 +1,18 @@
 import React, { useRef, useState } from "react";
 import * as XLSX from "xlsx";
-import {
-  Box,
-  Button,
-  Card,
-  CardActions,
-  CardContent,
-  Typography,
-  Paper,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
-  Chip,
-  Divider,
-  LinearProgress,
-  MenuItem,
-  TextField,
-} from "@mui/material";
+import { Button, Chip, IconButton, LinearProgress, Paper, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Tooltip, Typography } from "@mui/material";
 import { LoadingButton } from "@mui/lab";
-import { CloudUpload, Download, ErrorOutline } from "@mui/icons-material";
+import CloudUploadIcon from "@mui/icons-material/CloudUpload";
+import DownloadIcon from "@mui/icons-material/Download";
+import ErrorOutlineIcon from "@mui/icons-material/ErrorOutline";
+import WarningAmberIcon from "@mui/icons-material/WarningAmber";
+import CheckCircleIcon from "@mui/icons-material/CheckCircle";
+import UploadFileIcon from "@mui/icons-material/UploadFile";
+import InsertDriveFileOutlinedIcon from "@mui/icons-material/InsertDriveFileOutlined";
+import CloseIcon from "@mui/icons-material/Close";
+import SpeakerIcon from "@mui/icons-material/Speaker";
+import PointOfSaleIcon from "@mui/icons-material/PointOfSale";
+import TableChartOutlinedIcon from "@mui/icons-material/TableChartOutlined";
 import { useAppDispatch, useAppSelector } from "@/hooks/useReduxHook";
 import { uploadMasterData } from "@/features/upload/uploadSlice";
 import { showToast } from "@/utils/toasterContext";
@@ -44,6 +35,7 @@ interface DeviceTypeConfig {
   hint: string;
   /** Whether a specific device model must also be selected. */
   requiresModel: boolean;
+  icon: React.ReactNode;
 }
 
 const DEVICE_TYPE_CONFIG: Record<DeviceTypeOption, DeviceTypeConfig> = {
@@ -54,6 +46,7 @@ const DEVICE_TYPE_CONFIG: Record<DeviceTypeOption, DeviceTypeConfig> = {
     templateFile: "soundbox_master_upload_template.xlsx",
     hint: "serial, IMEI, manufacturing month & year",
     requiresModel: true,
+    icon: <SpeakerIcon fontSize="small" />,
   },
   swipeMachine: {
     label: "Swipe Machine",
@@ -62,14 +55,33 @@ const DEVICE_TYPE_CONFIG: Record<DeviceTypeOption, DeviceTypeConfig> = {
     templateFile: "swipe_master_upload_template.xlsx",
     hint: "serial & date",
     requiresModel: false,
+    icon: <PointOfSaleIcon fontSize="small" />,
   },
 };
 
 const PREVIEW_LIMIT = 100;
+const ACCEPTED_EXT = ["xls", "xlsx", "csv"];
 
-const DEVICE_TYPE_OPTIONS = (
-  Object.keys(DEVICE_TYPE_CONFIG) as DeviceTypeOption[]
-).map((value) => ({ value, label: DEVICE_TYPE_CONFIG[value].label }));
+const DEVICE_TYPE_OPTIONS = (Object.keys(DEVICE_TYPE_CONFIG) as DeviceTypeOption[]).map((value) => ({ value, ...DEVICE_TYPE_CONFIG[value] }));
+
+type RowStats = { emptySerial: number; duplicateSerial: number };
+
+const formatSize = (bytes: number) => (bytes < 1024 * 1024 ? `${(bytes / 1024).toFixed(1)} KB` : `${(bytes / (1024 * 1024)).toFixed(1)} MB`);
+
+const Step: React.FC<{ n: number; title: string; done?: boolean; disabled?: boolean; children: React.ReactNode }> = ({ n, title, done, disabled, children }) => (
+  <div className={`flex gap-[12px] ${disabled ? "opacity-50 pointer-events-none" : ""}`}>
+    <div className="flex flex-col items-center">
+      <div className={`h-[24px] w-[24px] shrink-0 rounded-full flex items-center justify-center text-[12px] font-[600] ${done ? "bg-cyan-700 text-white" : "bg-neutral-200 text-slate-600"}`}>{done ? <CheckCircleIcon sx={{ fontSize: 16 }} /> : n}</div>
+      <div className="flex-1 w-px bg-neutral-200 mt-[6px]" />
+    </div>
+    <div className="flex-1 min-w-0 pb-[20px]">
+      <Typography fontSize={13} fontWeight={600} className="text-slate-700 mb-[10px]">
+        {title}
+      </Typography>
+      {children}
+    </div>
+  </div>
+);
 
 const MasterUpload: React.FC = () => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -82,10 +94,19 @@ const MasterUpload: React.FC = () => {
   const [previewRows, setPreviewRows] = useState<PreviewRow[]>([]);
   const [columns, setColumns] = useState<string[]>([]);
   const [totalRows, setTotalRows] = useState(0);
+  const [rowStats, setRowStats] = useState<RowStats>({ emptySerial: 0, duplicateSerial: 0 });
   const [isParsing, setIsParsing] = useState(false);
+  const [dragOver, setDragOver] = useState(false);
 
   const config = deviceType ? DEVICE_TYPE_CONFIG[deviceType] : null;
   const expectedColumns = config?.columns ?? [];
+
+  const resetPreview = () => {
+    setPreviewRows([]);
+    setColumns([]);
+    setTotalRows(0);
+    setRowStats({ emptySerial: 0, duplicateSerial: 0 });
+  };
 
   const parseFile = (f: File) => {
     setIsParsing(true);
@@ -99,22 +120,31 @@ const MasterUpload: React.FC = () => {
 
         if (!rows.length) {
           showToast("File is empty or has no data rows.", "error");
-          setPreviewRows([]);
-          setColumns([]);
-          setTotalRows(0);
+          resetPreview();
         } else {
-          setColumns(Object.keys(rows[0]));
+          const cols = Object.keys(rows[0]);
+          setColumns(cols);
           setTotalRows(rows.length);
           setPreviewRows(rows.slice(0, PREVIEW_LIMIT));
+
+          // Data-quality checks on the serial column across all rows
+          const serialKey = cols.find((c) => c.toLowerCase() === "serial");
+          if (serialKey) {
+            const seen = new Set<string>();
+            let emptySerial = 0;
+            let duplicateSerial = 0;
+            rows.forEach((r) => {
+              const s = String(r[serialKey] ?? "").trim();
+              if (!s) emptySerial++;
+              else if (seen.has(s)) duplicateSerial++;
+              else seen.add(s);
+            });
+            setRowStats({ emptySerial, duplicateSerial });
+          }
         }
       } catch {
-        showToast(
-          "Failed to parse the file. Please check the format.",
-          "error",
-        );
-        setPreviewRows([]);
-        setColumns([]);
-        setTotalRows(0);
+        showToast("Failed to parse the file. Please check the format.", "error");
+        resetPreview();
       } finally {
         setIsParsing(false);
       }
@@ -124,27 +154,31 @@ const MasterUpload: React.FC = () => {
     setTimeout(() => reader.readAsArrayBuffer(f), 0);
   };
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const selected = e.target.files?.[0];
-    setPreviewRows([]);
-    setColumns([]);
-    setTotalRows(0);
+  const acceptFile = (selected?: File | null) => {
+    resetPreview();
     if (!selected) {
       setFile(null);
       return;
     }
-
     const ext = selected.name.split(".").pop()?.toLowerCase();
-    if (!ext || !["xls", "xlsx", "csv"].includes(ext)) {
+    if (!ext || !ACCEPTED_EXT.includes(ext)) {
       showToast("Only .csv, .xlsx or .xls files are accepted.", "error");
       setFile(null);
+      if (fileInputRef.current) fileInputRef.current.value = "";
       return;
     }
     setFile(selected);
     parseFile(selected);
   };
 
-  const handleDeviceTypeChange = (val: DeviceTypeOption | "") => {
+  const handleClear = () => {
+    setFile(null);
+    resetPreview();
+    if (fileInputRef.current) fileInputRef.current.value = "";
+  };
+
+  const handleDeviceTypeChange = (val: DeviceTypeOption) => {
+    if (val === deviceType) return;
     setDeviceType(val);
     setSelectedDevice(null);
     handleClear();
@@ -153,14 +187,6 @@ const MasterUpload: React.FC = () => {
   const handleDeviceChange = (val: DeviceType | null) => {
     setSelectedDevice(val);
     handleClear();
-  };
-
-  const handleClear = () => {
-    setFile(null);
-    setPreviewRows([]);
-    setColumns([]);
-    setTotalRows(0);
-    if (fileInputRef.current) fileInputRef.current.value = "";
   };
 
   const handleDownloadTemplate = () => {
@@ -182,13 +208,8 @@ const MasterUpload: React.FC = () => {
       formData.append("deviceName", selectedDevice.text);
     }
 
-    const res = await dispatch(
-      uploadMasterData({
-        formData,
-        isSwipe: deviceType === "swipeMachine",
-      }),
-    );
-    if (!uploadMasterData.fulfilled.match(res)) return; 
+    const res = await dispatch(uploadMasterData({ formData, isSwipe: deviceType === "swipeMachine" }));
+    if (!uploadMasterData.fulfilled.match(res)) return;
     const { success, message } = res.payload.data;
     if (success) {
       showToast(getApiMessage(message, "Uploaded successfully"), "success");
@@ -199,391 +220,244 @@ const MasterUpload: React.FC = () => {
   };
 
   const normalizedColumns = columns.map((c) => c.toLowerCase());
-
-  const missingCols =
-    file && config
-      ? expectedColumns.filter(
-          (col) => !normalizedColumns.includes(col.toLowerCase()),
-        )
-      : [];
-
-  const isExpectedColumn = (col: string) =>
-    expectedColumns.some((c) => c.toLowerCase() === col.toLowerCase());
-
+  const missingCols = file && config ? expectedColumns.filter((col) => !normalizedColumns.includes(col.toLowerCase())) : [];
+  const isExpectedColumn = (col: string) => expectedColumns.some((c) => c.toLowerCase() === col.toLowerCase());
   const extraCols = columns.filter((col) => !isExpectedColumn(col));
 
-  const showUpload =
-    !!config && (!config.requiresModel || !!selectedDevice);
-
-  const isSubmitDisabled =
-    !file ||
-    !previewRows.length ||
-    isParsing ||
-    masterUploadLoading ||
-    missingCols.length > 0 ||
-    !showUpload;
+  const modelDone = !!config && (!config.requiresModel || !!selectedDevice);
+  const showUpload = modelDone;
+  const fileReady = !!file && previewRows.length > 0 && !isParsing && missingCols.length === 0;
+  const isSubmitDisabled = !fileReady || masterUploadLoading || !showUpload;
+  const hasWarnings = rowStats.emptySerial > 0 || rowStats.duplicateSerial > 0;
 
   return (
-    <Box sx={{ p: 0, height: "calc(100vh - 50px)" }}>
-      <Card
-        sx={{
-          height: "100%",
-          display: "flex",
-          flexDirection: "column",
-          borderRadius: 0,
-        }}
-      >
-        {isParsing && <LinearProgress sx={{ height: 2 }} />}
+    <div className="h-[calc(100vh-50px)] grid grid-cols-1 lg:grid-cols-[420px_1fr] bg-white overflow-y-auto lg:overflow-hidden">
+      {/* Left: steps */}
+      <div className="flex flex-col lg:h-full min-h-0 border-b lg:border-b-0 lg:border-r border-neutral-300">
+        <div className="h-[64px] shrink-0 flex items-center gap-[12px] px-[20px] border-b border-neutral-200 bg-neutral-50">
+          <div className="h-[36px] w-[36px] rounded-md bg-cyan-100 text-cyan-700 flex items-center justify-center">
+            <CloudUploadIcon fontSize="small" />
+          </div>
+          <div>
+            <Typography component="h1" fontSize={17} fontWeight={600} className="text-slate-700 leading-tight">
+              Master Upload
+            </Typography>
+            <Typography fontSize={12} className="text-slate-500">
+              Bulk upload device master data
+            </Typography>
+          </div>
+        </div>
 
-        <CardContent
-          sx={{
-            flex: 1,
-            overflow: "auto",
-            display: "flex",
-            flexDirection: "column",
-            gap: 2.5,
-            p: 3,
-          }}
-        >
-          {/* Header */}
-          <Box
-            sx={{
-              display: "flex",
-              alignItems: "flex-start",
-              justifyContent: "space-between",
-              flexWrap: "wrap",
-              gap: 2,
-            }}
-          >
-            <Box>
-              <Typography variant="h6" fontWeight={700} lineHeight={1.3}>
-                Master Upload
-              </Typography>
-              <Typography
-                variant="body2"
-                color="text.secondary"
-                sx={{ mt: 0.5 }}
-              >
-                {config
-                  ? `Upload ${config.label} master data (${config.hint}).`
-                  : "Select a device type, then upload its master data."}
-              </Typography>
-            </Box>
-            <Button
-              variant="outlined"
-              size="small"
-              startIcon={<Download fontSize="small" />}
-              onClick={handleDownloadTemplate}
-              disabled={!config}
-            >
-              Download Template
-            </Button>
-          </Box>
-
-          <Divider />
-
-          {/* Device type + model selection */}
-          <Box
-            sx={{
-              display: "flex",
-              gap: 2,
-              flexWrap: "wrap",
-              alignItems: "flex-start",
-            }}
-          >
-            <Box sx={{ width: 260 }}>
-              <Typography variant="subtitle2" sx={{ mb: 0.75 }}>
-                Device Type <span style={{ color: "red" }}>*</span>
-              </Typography>
-              <TextField
-                select
-                fullWidth
-                size="small"
-                label="Select device type"
-                value={deviceType}
-                onChange={(e) =>
-                  handleDeviceTypeChange(
-                    e.target.value as DeviceTypeOption | "",
-                  )
-                }
-              >
-                {DEVICE_TYPE_OPTIONS.map((opt) => (
-                  <MenuItem key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </MenuItem>
-                ))}
-              </TextField>
-            </Box>
-
-            {config?.requiresModel && (
-              <Box sx={{ width: 340 }}>
-                <Typography variant="subtitle2" sx={{ mb: 0.75 }}>
-                  Device Model <span style={{ color: "red" }}>*</span>
-                </Typography>
-                <SelectDevice
-                  value={selectedDevice}
-                  onChange={handleDeviceChange}
-                  label="Search & select device"
-                  size="small"
-                  quaryValue="soundBox"
-                />
-              </Box>
-            )}
-          </Box>
-
-          {/* Upload section — shown only after device selection is complete */}
-          {showUpload && (
-            <>
-              <Divider />
-
-              <Box>
-                <Typography variant="subtitle2" sx={{ mb: 0.75 }}>
-                  Upload File
-                </Typography>
-                <Box
-                  sx={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 1.5,
-                    flexWrap: "wrap",
-                  }}
-                >
-                  <Button
-                    component="label"
-                    variant="outlined"
-                    size="small"
-                    startIcon={<CloudUpload fontSize="small" />}
+        <div className="flex-1 overflow-y-auto px-[20px] pt-[20px]">
+          {/* Step 1 */}
+          <Step n={1} title="Select device type" done={!!config}>
+            <div className="grid grid-cols-2 gap-[10px] mt-4">
+              {DEVICE_TYPE_OPTIONS.map((opt) => {
+                const active = deviceType === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => handleDeviceTypeChange(opt.value)}
+                    className={`text-left rounded-md border px-[12px] py-[10px] transition-colors ${active ? "border-cyan-600 bg-cyan-50 ring-1 ring-cyan-600" : "border-neutral-300 hover:border-cyan-400 hover:bg-neutral-50"}`}
                   >
-                    Choose File
-                    <input
-                      ref={fileInputRef}
-                      hidden
-                      type="file"
-                      accept=".xls,.xlsx,.csv"
-                      onChange={handleFileChange}
-                    />
-                  </Button>
-                  {file ? (
-                    <Chip
-                      label={file.name}
-                      size="small"
-                      onDelete={handleClear}
-                      sx={{ maxWidth: 280 }}
-                    />
-                  ) : (
-                    <Typography variant="body2" color="text.disabled">
-                      No file selected
-                    </Typography>
-                  )}
-                </Box>
-                <Typography
-                  variant="caption"
-                  color="text.disabled"
-                  sx={{ mt: 0.5, display: "block" }}
-                >
-                  Accepted: .csv, .xlsx, .xls &nbsp;·&nbsp; Required columns:{" "}
-                  {expectedColumns.join(", ")}
-                </Typography>
-              </Box>
+                    <div className={`flex items-center gap-[8px] ${active ? "text-cyan-800" : "text-slate-700"}`}>
+                      {opt.icon}
+                      <span className="text-[14px] font-[600]">{opt.label}</span>
+                    </div>
+                    <p className="text-[11px] text-slate-500 mt-[4px] leading-snug">{opt.hint}</p>
+                  </button>
+                );
+              })}
+            </div>
+          </Step>
 
-              {/* Missing column warnings */}
-              {missingCols.length > 0 && (
-                <Paper
-                  variant="outlined"
-                  sx={{
-                    p: 1.5,
-                    borderColor: "error.light",
-                    bgcolor: "#fff5f5",
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 1,
-                    flexWrap: "wrap",
-                    maxWidth: 600,
-                  }}
-                >
-                  <ErrorOutline color="error" fontSize="small" />
-                  <Typography
-                    variant="caption"
-                    color="error.main"
-                    fontWeight={600}
-                  >
-                    Missing required columns:
-                  </Typography>
-                  {missingCols.map((col) => (
-                    <Chip
-                      key={col}
-                      label={col}
-                      color="error"
-                      size="small"
-                      variant="outlined"
-                    />
-                  ))}
-                </Paper>
-              )}
-
-              {/* Preview table */}
-              {previewRows.length > 0 && !isParsing && (
-                <Box
-                  sx={{
-                    flex: 1,
-                    minHeight: 0,
-                    display: "flex",
-                    flexDirection: "column",
-                  }}
-                >
-                  <Box
-                    sx={{
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "space-between",
-                      mb: 1,
-                    }}
-                  >
-                    <Typography variant="subtitle2" fontWeight={600}>
-                      Preview
-                    </Typography>
-                    <Typography variant="caption" color="text.secondary">
-                      {totalRows > previewRows.length
-                        ? `Showing first ${previewRows.length} of `
-                        : ""}
-                      {totalRows.toLocaleString()} row
-                      {totalRows !== 1 ? "s" : ""} · {columns.length}{" "}
-                      column{columns.length !== 1 ? "s" : ""}
-                      {extraCols.length > 0
-                        ? ` · ${extraCols.length} ignored`
-                        : ""}
-                    </Typography>
-                  </Box>
-                  <TableContainer
-                    component={Paper}
-                    variant="outlined"
-                    sx={{ flex: 1, minHeight: 0, maxHeight: 420 }}
-                  >
-                    <Table size="small" stickyHeader>
-                      <TableHead>
-                        <TableRow>
-                          <TableCell
-                            sx={{
-                              fontWeight: 700,
-                              bgcolor: "#f9fafb",
-                              color: "text.secondary",
-                              width: 48,
-                            }}
-                          >
-                            #
-                          </TableCell>
-                          {columns.map((col) => {
-                            const isExpected = isExpectedColumn(col);
-                            return (
-                              <TableCell
-                                key={col}
-                                title={
-                                  isExpected
-                                    ? undefined
-                                    : "Not a required column — ignored on upload"
-                                }
-                                sx={{
-                                  fontWeight: 700,
-                                  bgcolor: "#f9fafb",
-                                  color: isExpected
-                                    ? "primary.main"
-                                    : "text.disabled",
-                                  whiteSpace: "nowrap",
-                                }}
-                              >
-                                {col.toUpperCase()}
-                              </TableCell>
-                            );
-                          })}
-                        </TableRow>
-                      </TableHead>
-                      <TableBody>
-                        {previewRows.map((row, idx) => (
-                          <TableRow key={idx} hover>
-                            <TableCell
-                              sx={{ color: "text.disabled", fontSize: 11 }}
-                            >
-                              {idx + 1}
-                            </TableCell>
-                            {columns.map((col) => (
-                              <TableCell
-                                key={col}
-                                sx={{
-                                  whiteSpace: "nowrap",
-                                  color: isExpectedColumn(col)
-                                    ? "text.primary"
-                                    : "text.disabled",
-                                }}
-                              >
-                                {String(row[col] ?? "")}
-                              </TableCell>
-                            ))}
-                          </TableRow>
-                        ))}
-                      </TableBody>
-                    </Table>
-                  </TableContainer>
-                </Box>
-              )}
-
-              {/* Empty state */}
-              {!file && !isParsing && (
-                <Box
-                  sx={{
-                    flex: 1,
-                    display: "flex",
-                    flexDirection: "column",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    gap: 1.5,
-                    color: "text.disabled",
-                    border: "1px dashed",
-                    borderColor: "divider",
-                    borderRadius: 2,
-                    py: 6,
-                  }}
-                >
-                  <CloudUpload sx={{ fontSize: 48, opacity: 0.3 }} />
-                  <Typography variant="body2">
-                    Choose a file to preview before uploading
-                  </Typography>
-                </Box>
-              )}
-            </>
+          {/* Step 2 */}
+          {config?.requiresModel && (
+            <Step n={2} title="Select device model" done={!!selectedDevice}>
+<div className="mt-4">
+                <SelectDevice value={selectedDevice} onChange={handleDeviceChange} label="Search & select device" size="small" quaryValue="soundBox"  />
+</div>            </Step>
           )}
-        </CardContent>
 
-        {/* Footer */}
-        <CardActions
-          sx={{
-            borderTop: 1,
-            borderColor: "divider",
-            px: 2.5,
-            py: 1.5,
-            justifyContent: "flex-end",
-            gap: 1,
-          }}
-        >
-          <Button
-            variant="outlined"
-            color="inherit"
-            onClick={handleClear}
-            disabled={!file}
-          >
+          {/* Step 3 */}
+          <Step n={config?.requiresModel ? 3 : 2} title="Upload file" done={fileReady} disabled={!showUpload}>
+            <div className="flex flex-col gap-[12px] mt-4">
+              <div className="flex items-center justify-between gap-[8px] rounded-md bg-neutral-50 border border-neutral-200 px-[12px] py-[8px]">
+                <div className="min-w-0">
+                  <p className="text-[12px] text-slate-500">Required columns</p>
+                  <div className="flex flex-wrap gap-[4px] mt-[4px]">
+                    {expectedColumns.length ? (
+                      expectedColumns.map((c) => <Chip key={c} label={c} size="small" variant="outlined" sx={{ height: 22, fontSize: 11 }} />)
+                    ) : (
+                      <span className="text-[12px] text-slate-400">Select a device type</span>
+                    )}
+                  </div>
+                </div>
+                <Tooltip title="Download template">
+                  <span>
+                    <IconButton size="small" color="primary" onClick={handleDownloadTemplate} disabled={!config}>
+                      <DownloadIcon fontSize="small" />
+                    </IconButton>
+                  </span>
+                </Tooltip>
+              </div>
+
+              <input ref={fileInputRef} hidden type="file" accept=".xls,.xlsx,.csv" onChange={(e) => acceptFile(e.target.files?.[0])} />
+
+              {file ? (
+                <div className={`flex items-center gap-[10px] rounded-md border px-[12px] py-[10px] ${missingCols.length ? "border-red-300 bg-red-50" : "border-neutral-300"}`}>
+                  <InsertDriveFileOutlinedIcon className={missingCols.length ? "text-red-500" : "text-cyan-700"} />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[14px] font-[500] text-slate-700 truncate">{file.name}</p>
+                    <p className="text-[12px] text-slate-500">
+                      {formatSize(file.size)}
+                      {totalRows > 0 && ` · ${totalRows.toLocaleString()} rows`}
+                    </p>
+                  </div>
+                  <Tooltip title="Remove file">
+                    <IconButton size="small" onClick={handleClear} disabled={masterUploadLoading}>
+                      <CloseIcon fontSize="small" />
+                    </IconButton>
+                  </Tooltip>
+                </div>
+              ) : (
+                <div
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => fileInputRef.current?.click()}
+                  onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && fileInputRef.current?.click()}
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    setDragOver(true);
+                  }}
+                  onDragLeave={() => setDragOver(false)}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    setDragOver(false);
+                    acceptFile(e.dataTransfer.files?.[0]);
+                  }}
+                  className={`cursor-pointer rounded-md border-2 border-dashed px-[16px] py-[24px] flex flex-col items-center text-center gap-[6px] transition-colors ${dragOver ? "border-cyan-600 bg-cyan-50" : "border-neutral-300 hover:border-cyan-400 hover:bg-neutral-50"}`}
+                >
+                  <UploadFileIcon className="text-cyan-700" />
+                  <p className="text-[14px] text-slate-700">
+                    <span className="font-[600] text-cyan-700">Click to choose</span> or drag & drop
+                  </p>
+                  <p className="text-[12px] text-slate-500">.csv, .xlsx or .xls</p>
+                </div>
+              )}
+            </div>
+          </Step>
+        </div>
+
+        <div className="h-[60px] shrink-0 flex items-center justify-end gap-[10px] px-[20px] border-t border-neutral-200 bg-neutral-50">
+          <Button variant="outlined" color="error" onClick={handleClear} disabled={!file || masterUploadLoading}>
             Clear
           </Button>
-          <LoadingButton
-            variant="contained"
-            onClick={handleSubmit}
-            loading={masterUploadLoading}
-            disabled={isSubmitDisabled}
-            startIcon={<CloudUpload fontSize="small" />}
-          >
-            Upload
+          <LoadingButton variant="contained" onClick={handleSubmit} loading={masterUploadLoading} loadingPosition="start" disabled={isSubmitDisabled} startIcon={<CloudUploadIcon fontSize="small" />}>
+            {fileReady ? `Upload ${totalRows.toLocaleString()} rows` : "Upload"}
           </LoadingButton>
-        </CardActions>
-      </Card>
-    </Box>
+        </div>
+      </div>
+
+      {/* Right: preview */}
+      <div className="flex flex-col h-[600px] lg:h-full min-h-0">
+        <div className="h-[64px] shrink-0 flex items-center justify-between gap-[12px] px-[16px] border-b border-neutral-200 bg-neutral-50">
+          <div className="flex items-baseline gap-[8px] min-w-0">
+            <Typography fontSize={16} fontWeight={600} className="text-slate-700">
+              Preview
+            </Typography>
+            {previewRows.length > 0 && (
+              <Typography fontSize={12} className="text-slate-500 truncate">
+                {totalRows > previewRows.length ? `First ${previewRows.length} of ` : ""}
+                {totalRows.toLocaleString()} rows · {columns.length} columns
+                {extraCols.length > 0 ? ` · ${extraCols.length} ignored` : ""}
+              </Typography>
+            )}
+          </div>
+          {fileReady && !hasWarnings && <Chip size="small" color="success" variant="outlined" icon={<CheckCircleIcon />} label="Ready to upload" />}
+        </div>
+        {isParsing && <LinearProgress sx={{ height: 2 }} />}
+
+        <div className="flex-1 min-h-0 flex flex-col gap-[12px] p-[16px]">
+          {/* Validation messages */}
+          {missingCols.length > 0 && (
+            <div className="flex flex-wrap items-center gap-[8px] rounded-md border border-red-200 bg-red-50 px-[12px] py-[10px]">
+              <ErrorOutlineIcon fontSize="small" className="text-red-600" />
+              <span className="text-[13px] font-[600] text-red-700">Missing required columns:</span>
+              {missingCols.map((col) => (
+                <Chip key={col} label={col} color="error" size="small" variant="outlined" />
+              ))}
+              <Button size="small" startIcon={<DownloadIcon fontSize="small" />} onClick={handleDownloadTemplate} sx={{ ml: "auto", textTransform: "none" }}>
+                Get template
+              </Button>
+            </div>
+          )}
+          {!missingCols.length && hasWarnings && (
+            <div className="flex flex-wrap items-center gap-[8px] rounded-md border border-amber-200 bg-amber-50 px-[12px] py-[10px] text-[13px] text-amber-900">
+              <WarningAmberIcon fontSize="small" className="text-amber-600" />
+              <span className="font-[600]">Check your data:</span>
+              {rowStats.emptySerial > 0 && <span>{rowStats.emptySerial.toLocaleString()} row(s) with empty serial</span>}
+              {rowStats.emptySerial > 0 && rowStats.duplicateSerial > 0 && <span>·</span>}
+              {rowStats.duplicateSerial > 0 && <span>{rowStats.duplicateSerial.toLocaleString()} duplicate serial(s)</span>}
+            </div>
+          )}
+
+          {previewRows.length > 0 && !isParsing ? (
+            <TableContainer component={Paper} variant="outlined" sx={{ flex: 1, minHeight: 0 }}>
+              <Table size="small" stickyHeader>
+                <TableHead>
+                  <TableRow>
+                    <TableCell sx={{ fontWeight: 700, bgcolor: "#f9fafb", color: "text.secondary", width: 56 }}>#</TableCell>
+                    {columns.map((col) => {
+                      const isExpected = isExpectedColumn(col);
+                      return (
+                        <TableCell
+                          key={col}
+                          title={isExpected ? undefined : "Not a required column — ignored on upload"}
+                          sx={{ fontWeight: 700, bgcolor: "#f9fafb", color: isExpected ? "primary.main" : "text.disabled", whiteSpace: "nowrap", fontSize: 12, letterSpacing: 0.3 }}
+                        >
+                          {col}
+                          {!isExpected && <span className="ml-[4px] text-[10px] font-[500]">(ignored)</span>}
+                        </TableCell>
+                      );
+                    })}
+                  </TableRow>
+                </TableHead>
+                <TableBody>
+                  {previewRows.map((row, idx) => (
+                    <TableRow key={idx} hover>
+                      <TableCell sx={{ color: "text.disabled", fontSize: 11 }}>{idx + 1}</TableCell>
+                      {columns.map((col) => {
+                        const value = String(row[col] ?? "");
+                        const expected = isExpectedColumn(col);
+                        return (
+                          <TableCell key={col} sx={{ whiteSpace: "nowrap", color: expected ? "text.primary" : "text.disabled", bgcolor: expected && !value ? "#fff7ed" : undefined }}>
+                            {value || (expected ? <span className="text-amber-600 text-[11px]">empty</span> : "")}
+                          </TableCell>
+                        );
+                      })}
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </TableContainer>
+          ) : (
+            !isParsing && (
+              <div className="flex-1 flex flex-col items-center justify-center gap-[10px] rounded-lg border border-dashed border-neutral-300 text-center px-[16px]">
+                <TableChartOutlinedIcon sx={{ fontSize: 48 }} className="text-neutral-300" />
+                <Typography fontSize={14} fontWeight={500} className="text-slate-600">
+                  {!config ? "Select a device type to get started" : !showUpload ? "Select a device model" : "Choose a file to preview before uploading"}
+                </Typography>
+                <Typography fontSize={12} className="text-slate-400">
+                  The first {PREVIEW_LIMIT} rows will be shown here so you can verify the data.
+                </Typography>
+              </div>
+            )
+          )}
+        </div>
+      </div>
+    </div>
   );
 };
 

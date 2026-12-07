@@ -4,66 +4,53 @@ import { AgGridReact } from "ag-grid-react";
 import { OverlayNoRowsTemplate } from "@/components/reusable/OverlayNoRowsTemplate";
 import CustomLoadingOverlay from "@/components/reusable/CustomLoadingOverlay";
 import { useAppSelector } from "@/hooks/useReduxHook";
-import { Typography } from "@mui/material";
 import { Link } from "react-router-dom";
 import { Icons } from "@/components/icons";
 import { leftAlignedColumn } from "@/utils/agGridAlignUtils";
 
-const MasterClientDetailTable: React.FC = () => {
+type Props = {
+  gridRef?: React.RefObject<AgGridReact<any>>;
+  searchText?: string;
+  className?: string;
+};
+
+const MasterClientDetailTable: React.FC<Props> = ({ gridRef, searchText, className = "h-[calc(100vh-150px)]" }) => {
   const { clientdata, getClientLoading } = useAppSelector((state) => state.client);
-  const columnDefs: ColDef[] = [
-    { headerName: "#", field: "id", sortable: true, filter: false, valueGetter: "node.rowIndex+1", maxWidth: 80 },
-    { headerName: "Client ID", field: "c_id", sortable: true, filter: false },
-    {
-      headerName: "Client Name",
-      field: "name",
-      sortable: true,
-      cellRenderer: (params: any) => (
-        <div className="flex items-center justify-center  ">
-          <Link to={`/master-client/${params.data.c_id}`} className=" hover:bg-white   rounded-md   flex items-center justify-between text-cyan-600  gap-[20px]  whitespace-pre-wrap  w-full px-[5px] ">
-            <Typography fontSize={14} textAlign={"start"}>
-              {params.value}
-            </Typography>
-            <Icons.followLink sx={{ fontSize: "16px", marginRight: "5px" }} />
+
+  const columnDefs = useMemo<ColDef[]>(
+    () => [
+      { headerName: "#", sortable: false, filter: false, valueGetter: "node.rowIndex + 1", width: 70, maxWidth: 70 },
+      { headerName: "Client ID", field: "c_id", sortable: true, filter: true, width: 140, minWidth: 120 },
+      {
+        headerName: "Client Name",
+        field: "name",
+        sortable: true,
+        filter: true,
+        flex: 2,
+        minWidth: 240,
+        tooltipField: "name",
+        cellRenderer: (params: any) => (
+          <Link to={`/master-client/${params.data?.c_id}`} className="text-cyan-700 font-[500] hover:underline inline-flex items-center">
+            {params.value}
+            <Icons.followLink sx={{ fontSize: "15px", ml: 0.75 }} />
           </Link>
-        </div>
-      ),
-    },
-    // {
-    //   headerName: "Name",
-    //   field: "vendor_name",
-    //   sortable: true,
-    //   filter: true,
-    //   flex: 1,
-    //   // cellRenderer: (params: any) => (
-    //   //   <div className="flex items-center justify-center h-[50px] ">
-    //   //     <Link to={`/master-vendor/${params.data.vendor_code}`} className=" hover:bg-white   rounded-md   flex items-center justify-between text-cyan-600  gap-[20px]  whitespace-pre-wrap  w-full px-[5px] ">
-    //   //       <Typography fontSize={14} textAlign={"start"}>
-    //   //         {params.value}
-    //   //       </Typography>
-    //   //       <Icons.followLink sx={{ fontSize: "16px" }} />
-    //   //     </Link>
-    //   //   </div>
-    //   // ),
-    //   maxWidth: 300,
-    //   autoHeight: true,
-    // },
-    { headerName: "GST Number", field: "gst", sortable: true,  flex: 1 },
-    { headerName: "Mobile", field: "mobile", sortable: true,  flex: 1 },
-    { headerName: "Email", field: "email", sortable: true,  flex: 1 },
-    { headerName: "City", field: "city", sortable: true,  flex: 1 },
-  ];
-  const defaultColDef = useMemo<ColDef>(() => {
-    return {
-      filter: true,
-      ...leftAlignedColumn,
-      autoHeight: true,
-    };
-  }, []);
+        ),
+      },
+      { headerName: "GST Number", field: "gst", sortable: true, filter: true, flex: 1, minWidth: 170 },
+      { headerName: "Mobile", field: "mobile", sortable: true, filter: true, flex: 1, minWidth: 130 },
+      { headerName: "Email", field: "email", sortable: true, filter: true, flex: 1, minWidth: 200, tooltipField: "email" },
+      { headerName: "City", field: "city", sortable: true, filter: true, flex: 1, minWidth: 120 },
+    ],
+    []
+  );
+
+  const defaultColDef = useMemo<ColDef>(() => ({ filter: true, ...leftAlignedColumn }), []);
+
   return (
-    <div>
-      <div className=" ag-theme-quartz h-[calc(100vh-150px)]">
+    <div className={className}>
+      <div className="ag-theme-quartz h-full">
         <AgGridReact
+          ref={gridRef}
           loading={getClientLoading}
           loadingOverlayComponent={CustomLoadingOverlay}
           overlayNoRowsTemplate={OverlayNoRowsTemplate}
@@ -71,8 +58,12 @@ const MasterClientDetailTable: React.FC = () => {
           rowData={clientdata || []}
           columnDefs={columnDefs}
           defaultColDef={defaultColDef}
+          quickFilterText={searchText}
+          tooltipShowDelay={300}
+          enableCellTextSelection={true}
           pagination={true}
-          paginationPageSizeSelector={[ 10, 25, 50]}
+          paginationPageSize={50}
+          paginationPageSizeSelector={[20, 50, 100]}
         />
       </div>
     </div>

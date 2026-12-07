@@ -1,10 +1,13 @@
-import React, { useMemo } from "react";
+import React, { useMemo, useState } from "react";
 import { ColDef } from "ag-grid-community";
 import { AgGridReact } from "ag-grid-react";
-import { useAppSelector } from "@/hooks/useReduxHook";
+import { useAppDispatch, useAppSelector } from "@/hooks/useReduxHook";
+import { getProductsAsync } from "@/features/master/products/productSlice";
 import { OverlayNoRowsTemplate } from "@/components/reusable/OverlayNoRowsTemplate";
 import CustomLoadingOverlay from "@/components/reusable/CustomLoadingOverlay";
-import { IconButton, ListItemIcon, Menu, MenuItem } from "@mui/material";
+import { IconButton, InputAdornment, ListItemIcon, Menu, MenuItem, TextField, Tooltip, Typography } from "@mui/material";
+import RefreshIcon from "@mui/icons-material/Refresh";
+import SearchIcon from "@mui/icons-material/Search";
 import EditIcon from "@mui/icons-material/Edit";
 import FullscreenIcon from "@mui/icons-material/Fullscreen";
 import FileUploadIcon from "@mui/icons-material/FileUpload";
@@ -18,7 +21,9 @@ type Props = {
 };
 
 const MasterProductFgTable: React.FC<Props> = ({ setUpdateProduct, setViewProduct }) => {
+  const dispatch = useAppDispatch();
   const { products, getProductsLoading } = useAppSelector((state) => state.product);
+  const [search, setSearch] = useState("");
   const [anchorEl, setAnchorEl] = React.useState<null | HTMLElement>(null);
   const openMenu = Boolean(anchorEl);
   const handleMenuclick = (event: React.MouseEvent<HTMLElement>) => {
@@ -42,7 +47,16 @@ const MasterProductFgTable: React.FC<Props> = ({ setUpdateProduct, setViewProduc
       ),
       sortable: false,
       filter: false,
-      width: 80,
+      width: 70,
+      maxWidth: 70,
+    },
+    {
+      headerName: "#",
+      valueGetter: "node.rowIndex + 1",
+      sortable: false,
+      filter: false,
+      width: 70,
+      maxWidth: 70,
     },
     // {
     //   headerName: "#",
@@ -57,7 +71,10 @@ const MasterProductFgTable: React.FC<Props> = ({ setUpdateProduct, setViewProduc
       field: "p_name",
       sortable: true,
       filter: true,
-      flex: 1,
+      flex: 2,
+      minWidth: 220,
+      cellClass: "font-[500]",
+      tooltipField: "p_name",
     },
     {
       headerName: "SKU",
@@ -65,6 +82,7 @@ const MasterProductFgTable: React.FC<Props> = ({ setUpdateProduct, setViewProduc
       sortable: true,
       filter: true,
       flex: 1,
+      minWidth: 140,
     },
     {
       headerName: "Unit",
@@ -72,12 +90,13 @@ const MasterProductFgTable: React.FC<Props> = ({ setUpdateProduct, setViewProduc
       sortable: true,
       filter: true,
       flex: 1,
+      minWidth: 100,
     },
   ];
   const defaultColDef = useMemo<ColDef>(() => {
     return {
       filter: true,
-      floatingFilter: true,
+      floatingFilter: false,
       ...leftAlignedColumn,
     };
   }, []);
@@ -158,19 +177,58 @@ const MasterProductFgTable: React.FC<Props> = ({ setUpdateProduct, setViewProduc
           Upload
         </MenuItem>
       </Menu>
-      <div className=" ag-theme-quartz h-[calc(100vh-100px)]">
-        <AgGridReact
-          loadingOverlayComponent={CustomLoadingOverlay}
-          overlayNoRowsTemplate={OverlayNoRowsTemplate}
-          loading={getProductsLoading}
-          suppressCellFocus={true}
-          paginationPageSize={20}
-          rowData={products}
-          columnDefs={columnDefs}
-          defaultColDef={defaultColDef}
-          pagination={true}
-          paginationPageSizeSelector={[20, 30, 50]}
-        />
+      <div className="h-full flex flex-col">
+        <div className="h-[64px] shrink-0 flex items-center justify-between gap-[12px] px-[16px] border-b border-neutral-200 bg-neutral-50">
+          <div className="flex items-baseline gap-[8px]">
+            <Typography fontSize={16} fontWeight={600} className="text-slate-700">
+              FG Products
+            </Typography>
+            <Typography fontSize={12} className="text-slate-500">
+              {products?.length ?? 0} records
+            </Typography>
+          </div>
+          <div className="flex items-center gap-[8px]">
+            <TextField
+              size="small"
+              placeholder="Search products..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              sx={{ width: 260, background: "white" }}
+              InputProps={{
+                startAdornment: (
+                  <InputAdornment position="start">
+                    <SearchIcon fontSize="small" />
+                  </InputAdornment>
+                ),
+              }}
+            />
+            <Tooltip title="Refresh">
+              <span>
+                <IconButton onClick={() => dispatch(getProductsAsync())} disabled={getProductsLoading}>
+                  <RefreshIcon />
+                </IconButton>
+              </span>
+            </Tooltip>
+          </div>
+        </div>
+
+        <div className="ag-theme-quartz flex-1 min-h-0">
+          <AgGridReact
+            loadingOverlayComponent={CustomLoadingOverlay}
+            overlayNoRowsTemplate={OverlayNoRowsTemplate}
+            loading={getProductsLoading}
+            suppressCellFocus={true}
+            rowData={products}
+            columnDefs={columnDefs}
+            defaultColDef={defaultColDef}
+            quickFilterText={search}
+            tooltipShowDelay={300}
+            enableCellTextSelection={true}
+            pagination={true}
+            paginationPageSize={50}
+            paginationPageSizeSelector={[20, 50, 100]}
+          />
+        </div>
       </div>
     </>
   );

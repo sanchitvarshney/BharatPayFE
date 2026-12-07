@@ -110,6 +110,7 @@ import ManagePO from "./pages/procurement/ManagePO";
 import CompletedPO from "@/pages/procurement/CompletedPO";
 import UpdateProcurementLayout from "@/layouts/UpdateProcurementLayout";
 import MINFromPO from "@/pages/min/MINFromPO";
+import GatePassMIN from "@/pages/min/GatePassMIN";
 import ViewImage from "@/pages/queries/ViewImage";
 import ChallanEntryPage from "@/pages/ChallanEntry/ChallanEntryPage";
 import MigrationUpload from "@/pages/upload/MigrationUpload";
@@ -130,6 +131,7 @@ import WrongDeviceMin from "./pages/Dispatch/WrongDeviceMin";
 import FormLayout from "./layouts/WrongDeviceMINLayout";
 import WrongDeviceMinReport from "./pages/Dispatch/WrongDeviceMinReport";
 import DeletionMonoPage from "./pages/master/DeletionMonoPage";
+import CradleIn from "./pages/cradle/CradleIn";
 import AddPartCodeLayout from "./layouts/AddPartCodeLayout";
 import TransferPartData from "./pages/tranferPartCode/TransferPartData";
 import WorkersReports from "./pages/areaReport/WorkersReports";
@@ -408,6 +410,14 @@ export const router = createBrowserRouter([
           </MainLayout>
         ),
         path: "/master-mono-delete",
+      },
+      {
+        element: (
+          <MainLayout>
+            <CradleIn />
+          </MainLayout>
+        ),
+        path: "/cradle-in",
       },
       {
         element: (
@@ -803,6 +813,16 @@ export const router = createBrowserRouter([
           </MainLayout>
         ),
         path: "/material-in-with-po",
+      },
+      {
+        element: (
+          <MainLayout>
+            <MinLayout>
+              <GatePassMIN />
+            </MinLayout>
+          </MainLayout>
+        ),
+        path: "/material-in-with-gp",
       },
         {
         element: (

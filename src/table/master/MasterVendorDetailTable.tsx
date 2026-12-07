@@ -6,69 +6,73 @@ import CustomLoadingOverlay from "@/components/reusable/CustomLoadingOverlay";
 import { Link } from "react-router-dom";
 import { Icons } from "@/components/icons";
 import { useAppSelector } from "@/hooks/useReduxHook";
-import { Typography } from "@mui/material";
 import { leftAlignedColumn } from "@/utils/agGridAlignUtils";
 
 type Props = {
+  gridRef?: React.RefObject<AgGridReact<any>>;
+  searchText?: string;
+  className?: string;
   updateProduct?: boolean;
   setUpdateProduct?: React.Dispatch<React.SetStateAction<boolean>>;
   viewProduct?: boolean;
   setViewProduct?: React.Dispatch<React.SetStateAction<boolean>>;
 };
 
-const MasterVendorDetailTable: React.FC<Props> = () => {
+const MasterVendorDetailTable: React.FC<Props> = ({ gridRef, searchText, className = "h-[calc(100vh-150px)]" }) => {
   const { vendor, getvendorLoading } = useAppSelector((state) => state.vendor);
-  const columnDefs: ColDef[] = [
-    { headerName: "#", field: "id", sortable: true, filter: false, valueGetter: "node.rowIndex+1", maxWidth: 80 },
+  const columnDefs = useMemo<ColDef[]>(() => [
+    { headerName: "#", sortable: false, filter: false, valueGetter: "node.rowIndex+1", width: 70, maxWidth: 70 },
     {
       headerName: "Name",
       field: "vendor_name",
       sortable: true,
       filter: true,
       flex: 1,
+      minWidth: 240,
+      tooltipField: "vendor_name",
       cellRenderer: (params: any) => (
-        <div className="flex items-center justify-center h-[50px] ">
-          <Link to={`/master-vendor/${params.data.vendor_code}`} className=" hover:bg-white   rounded-md   flex items-center justify-between text-cyan-600  gap-[20px]  whitespace-pre-wrap  w-full px-[5px] ">
-            <Typography fontSize={14} textAlign={"start"}>
-              {params.value}
-            </Typography>
-            <Icons.followLink sx={{ fontSize: "16px" }} />
-          </Link>
-        </div>
+        <Link to={`/master-vendor/${params.data?.vendor_code}`} className="text-cyan-700 font-[500] hover:underline inline-flex items-center">
+          {params.value}
+          <Icons.followLink sx={{ fontSize: "15px", ml: 0.75 }} />
+        </Link>
       ),
-      maxWidth: 300,
-      autoHeight: true,
     },
-    { headerName: "Code", field: "vendor_code", sortable: true, filter: true, flex: 1 },
+    { headerName: "Code", field: "vendor_code", sortable: true, filter: true, flex: 1, minWidth: 120 },
     {
-      headerName: "Vendor Status",
+      headerName: "Status",
       field: "vendor_status",
-      sortable: false,
+      sortable: true,
       filter: false,
-      flex: 1,
-      cellRenderer: (params: any) => (
-        <div className="flex items-center h-full">
-          {" "}
-          <Typography fontSize={14} textAlign={"start"} color={params.value === "A" ? "success" : "error"}>
-            {params.value === "A" ? "Active" : "Inactive"}
-          </Typography>
-        </div>
-      ),
+      width: 120,
+      minWidth: 120,
+      getQuickFilterText: (p) => (p.value === "A" ? "active" : "inactive"),
+      cellRenderer: (params: any) => {
+        const active = params.value === "A";
+        return (
+          <span className={`inline-flex items-center rounded-full px-[10px] py-[1px] text-[12px] font-[500] border ${active ? "bg-green-50 text-green-700 border-green-200" : "bg-red-50 text-red-600 border-red-200"}`}>
+            {active ? "Active" : "Inactive"}
+          </span>
+        );
+      },
     },
-    { headerName: "PAN No.", field: "vendor_pan", sortable: true, filter: false, flex: 1 },
-    { headerName: "GST No.", field: "vendor_gst", sortable: true, filter: false, flex: 1 },
-  ];
+    { headerName: "PAN No.", field: "vendor_pan", sortable: true, filter: true, flex: 1, minWidth: 130 },
+    { headerName: "GST No.", field: "vendor_gst", sortable: true, filter: true, flex: 1, minWidth: 170 },
+  ], []);
   const defaultColDef = useMemo<ColDef>(() => {
     return {
       filter: true,
-      floatingFilter: true,
+      floatingFilter: false,
       ...leftAlignedColumn,
     };
   }, []);
   return (
-    <div>
-      <div className=" ag-theme-quartz h-[calc(100vh-150px)]">
+    <div className={className}>
+      <div className="ag-theme-quartz h-full">
         <AgGridReact
+          ref={gridRef}
+          quickFilterText={searchText}
+          tooltipShowDelay={300}
+          enableCellTextSelection={true}
           loading={getvendorLoading}
           loadingOverlayComponent={CustomLoadingOverlay}
           overlayNoRowsTemplate={OverlayNoRowsTemplate}
@@ -77,7 +81,8 @@ const MasterVendorDetailTable: React.FC<Props> = () => {
           columnDefs={columnDefs}
           defaultColDef={defaultColDef}
           pagination={true}
-          paginationPageSizeSelector={[10, 25, 50]}
+          paginationPageSize={50}
+          paginationPageSizeSelector={[20, 50, 100]}
         />
       </div>
     </div>

@@ -1,17 +1,23 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Button from "@mui/material/Button";
 import Dialog from "@mui/material/Dialog";
-import Divider from "@mui/material/Divider";
-import AppBar from "@mui/material/AppBar";
-import Toolbar from "@mui/material/Toolbar";
 import IconButton from "@mui/material/IconButton";
 import Typography from "@mui/material/Typography";
 import CloseIcon from "@mui/icons-material/Close";
 import Slide from "@mui/material/Slide";
 import { TransitionProps } from "@mui/material/transitions";
-import MuiTooltip from "@/components/reusable/MuiTooltip";
+import { FormControlLabel, InputAdornment, Switch, TextField, Tooltip } from "@mui/material";
+import GroupsIcon from "@mui/icons-material/Groups";
+import BadgeIcon from "@mui/icons-material/Badge";
+import ReceiptLongIcon from "@mui/icons-material/ReceiptLong";
+import ReceiptIcon from "@mui/icons-material/Receipt";
+import LocalShippingIcon from "@mui/icons-material/LocalShipping";
+import ContentCopyIcon from "@mui/icons-material/ContentCopy";
+import RefreshIcon from "@mui/icons-material/Refresh";
+import SearchIcon from "@mui/icons-material/Search";
+import { AgGridReact } from "ag-grid-react";
 import { Icons } from "@/components/icons";
-import { Checkbox, FormControlLabel, InputAdornment, TextField } from "@mui/material";
+import ConfirmationModel from "@/components/reusable/ConfirmationModel";
 import { useAppDispatch, useAppSelector } from "@/hooks/useReduxHook";
 import { LoadingButton } from "@mui/lab";
 import { Controller, useForm } from "react-hook-form";
@@ -20,6 +26,8 @@ import MasterClientDetailTable from "@/table/master/MasterClientDetailTable";
 import SelectCountry, { CountryData } from "@/components/reusable/SelectCountry";
 import { CraeteClientPayload } from "@/features/master/client/clientType";
 import { createClient, getClient } from "@/features/master/client/clientSlice";
+import { showToast } from "@/utils/toasterContext";
+
 const Transition = React.forwardRef(function Transition(
   props: TransitionProps & {
     children: React.ReactElement<unknown>;
@@ -62,747 +70,577 @@ type FormData2Type = {
   shipToAddress2: string;
   shipToCity: string;
 };
+
+const defaultValues: FormData2Type = {
+  clientName: "",
+  salesPersonName: "",
+  gstNumber: "",
+  panNumber: "",
+  email: "",
+  phoneNumber: "",
+  mobileNumber: "",
+  website: "",
+  state: null,
+  city: "",
+  address: "",
+  pincode: "",
+  country: null,
+  billToLabel: "",
+  billToCountry: null,
+  billToState: null,
+  billToPincode: "",
+  billToPhone: "",
+  billToGst: "",
+  billToAddresLine1: "",
+  billToAddresLine2: "",
+  shipToLabel: "",
+  shipToCompany: "",
+  shipToCountry: null,
+  shipToState: null,
+  shipToPincode: "",
+  shipToGst: "",
+  shipToPan: "",
+  shipToCity: "",
+  shipToAddress1: "",
+  shipToAddress2: "",
+};
+
+const SHIPPING_FIELDS = ["shipToLabel", "shipToCompany", "shipToCountry", "shipToState", "shipToPincode", "shipToGst", "shipToPan", "shipToCity", "shipToAddress1", "shipToAddress2"] as const;
+
+const EMAIL_RE = /^[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}$/i;
+const PAN_RE = /^[A-Z]{5}[0-9]{4}[A-Z]{1}$/;
+const GST_RE = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/;
+const PHONE_RE = /^[0-9]{10,12}$/;
+const PIN_RE = /^[1-9][0-9]{5}$/;
+
+const notBlank = (v: string) => (v ?? "").trim().length > 0 || "Cannot be empty";
+const digitsOnly = (v: string) => v.replace(/\D/g, "");
+const upper = (v: string) => v.toUpperCase().replace(/\s/g, "");
+const endIcon = (icon: React.ReactNode) => ({ input: { endAdornment: <InputAdornment position="end">{icon}</InputAdornment> } });
+
+const Section: React.FC<{ icon: React.ReactNode; title: string; description?: string; action?: React.ReactNode; children: React.ReactNode }> = ({ icon, title, description, action, children }) => (
+  <section className="rounded-lg border border-neutral-200 bg-white">
+    <div className="flex flex-wrap items-center gap-[12px] px-[20px] py-[14px] border-b border-neutral-200">
+      <div className="h-[32px] w-[32px] rounded-md bg-cyan-50 text-cyan-700 flex items-center justify-center">{icon}</div>
+      <div className="flex-1 min-w-[160px]">
+        <Typography fontSize={15} fontWeight={600} className="text-slate-700 leading-tight">
+          {title}
+        </Typography>
+        {description && (
+          <Typography fontSize={12} className="text-slate-500">
+            {description}
+          </Typography>
+        )}
+      </div>
+      {action}
+    </div>
+    <div className="p-[20px]">{children}</div>
+  </section>
+);
+
 const MasterClient: React.FC = () => {
   const dispatch = useAppDispatch();
-  const { createClientLoading } = useAppSelector((state) => state.client);
-  const [open, setOpen] = React.useState(false);
-  const [checked, setChecked] = React.useState(false);
+  const { createClientLoading, clientdata, getClientLoading } = useAppSelector((state) => state.client);
+  const gridRef = useRef<AgGridReact<any>>(null);
+  const [open, setOpen] = useState(false);
+  const [confirmClose, setConfirmClose] = useState(false);
+  const [sameAsBilling, setSameAsBilling] = useState(false);
+  const [search, setSearch] = useState("");
 
-  const handleChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-    setChecked(event.target.checked);
-  };
   const {
     register,
     handleSubmit,
     control,
     reset,
     setValue,
+    getValues,
     watch,
-    formState: { errors },
-  } = useForm<FormData2Type>({
-    mode: "all",
-    defaultValues: {
-      clientName: "",
-      salesPersonName: "",
-      gstNumber: "",
-      panNumber: "",
-      email: "",
-      phoneNumber: "",
-      mobileNumber: "",
-      website: "",
+    formState: { errors, isDirty, isSubmitted },
+  } = useForm<FormData2Type>({ mode: "onTouched", defaultValues });
 
-      state: null,
-      city: "",
-      address: "",
-      pincode: "",
-      country: null,
-      billToLabel: "",
-      billToCountry: null,
-      billToState: null,
-      billToPincode: "",
-      billToPhone: "",
-      billToGst: "",
-      billToAddresLine1: "",
-      billToAddresLine2: "",
-      shipToLabel: "",
-      shipToCompany: "",
-      shipToCountry: null,
-      shipToState: null,
-      shipToPincode: "",
-      shipToGst: "",
-      shipToPan: "",
-      shipToCity: "",
-      shipToAddress1: "",
-      shipToAddress2: "",
-    },
-  });
+  // Fields that feed the shipping address while "same as billing" is on
+  const syncSource = watch(["billToLabel", "billToCountry", "billToState", "billToPincode", "billToGst", "billToAddresLine1", "billToAddresLine2", "clientName", "panNumber", "city"]);
+  const syncKey = JSON.stringify(syncSource);
 
-  const handleClickOpen = () => {
-    setOpen(true);
-  };
-
-  const handleClose = () => {
-    setOpen(false);
-  };
   useEffect(() => {
     dispatch(getClient());
   }, []);
 
   useEffect(() => {
-    if (checked) {
-      setValue("shipToAddress1", watch("billToAddresLine1"));
-      setValue("shipToAddress2", watch("billToAddresLine2"));
-      setValue("shipToPincode", watch("billToPincode"));
-      setValue("shipToLabel", watch("billToLabel"));
-      setValue("shipToCompany", watch("billToLabel"));
-      setValue("shipToCountry", watch("billToCountry"));
-      setValue("shipToState", watch("billToState"));
-      setValue("shipToGst", watch("billToGst"));
-      setValue("shipToPan", watch("billToGst"));
-    } else {
-      setValue("shipToAddress1", "");
-      setValue("shipToAddress2", "");
-      setValue("shipToPincode", "");
-      setValue("shipToLabel", "");
-      setValue("shipToCompany", "");
-      setValue("shipToCountry", null);
-      setValue("shipToState", null);
-      setValue("shipToGst", "");
-      setValue("shipToPan", "");
-    }
-  }, [checked]);
+    if (!sameAsBilling) return;
+    const v = getValues();
+    const opts = { shouldValidate: isSubmitted, shouldDirty: true };
+    setValue("shipToLabel", v.billToLabel, opts);
+    setValue("shipToCompany", v.clientName, opts);
+    setValue("shipToCountry", v.billToCountry, opts);
+    setValue("shipToState", v.billToState, opts);
+    setValue("shipToPincode", v.billToPincode, opts);
+    setValue("shipToGst", v.billToGst, opts);
+    setValue("shipToPan", v.panNumber, opts);
+    setValue("shipToCity", v.city, opts);
+    setValue("shipToAddress1", v.billToAddresLine1, opts);
+    setValue("shipToAddress2", v.billToAddresLine2, opts);
+  }, [sameAsBilling, syncKey]);
+
+  const toggleSameAsBilling = (checked: boolean) => {
+    setSameAsBilling(checked);
+    if (!checked) SHIPPING_FIELDS.forEach((f) => setValue(f, defaultValues[f] as any));
+  };
+
+  const copyClientToBilling = () => {
+    const v = getValues();
+    const opts = { shouldValidate: true, shouldDirty: true };
+    setValue("billToLabel", v.billToLabel || "Head Office", opts);
+    setValue("billToCountry", v.country, opts);
+    setValue("billToState", v.state, opts);
+    setValue("billToPhone", v.phoneNumber, opts);
+    setValue("billToGst", v.gstNumber, opts);
+    setValue("billToAddresLine1", v.address, opts);
+    showToast("Client details copied to billing address", "success");
+  };
+
+  const clearForm = () => {
+    reset(defaultValues);
+    setSameAsBilling(false);
+  };
+
+  const requestClose = () => {
+    if (isDirty) setConfirmClose(true);
+    else setOpen(false);
+  };
+
   const onSubmit = (data: FormData2Type) => {
+    const t = (s: string) => (s ?? "").trim();
     const payload: CraeteClientPayload = {
-      name: data.clientName,
+      name: t(data.clientName),
       gst: data.gstNumber,
       country: data.country?.code.toString() || "",
       state: data.state?.Code || "",
-      city: data.city,
-      address: data.address,
+      city: t(data.city),
+      address: t(data.address),
       panno: data.panNumber,
       phone: data.phoneNumber,
-      email: data.email,
-      website: data.website,
-      salesperson: data.salesPersonName,
+      email: t(data.email),
+      website: t(data.website),
+      salesperson: t(data.salesPersonName),
       addressDetails: {
-        billToLabel: data.billToLabel,
+        billToLabel: t(data.billToLabel),
         billToCountry: data.billToCountry?.code.toString() || "",
         billToState: data.billToState?.Code || "",
         billToPincode: data.billToPincode,
         billToPhone: data.billToPhone,
         billToGst: data.billToGst,
-        billToAddresLine1: data.billToAddresLine1,
-        billToAddresLine2: data.billToAddresLine2,
-        shipToLabel: data.shipToLabel,
-        shipToCompany: data.shipToCompany,
+        billToAddresLine1: t(data.billToAddresLine1),
+        billToAddresLine2: t(data.billToAddresLine2),
+        shipToLabel: t(data.shipToLabel),
+        shipToCompany: t(data.shipToCompany),
         shipToCountry: data.shipToCountry?.code.toString() || "",
         shipToState: data.shipToState?.Code || "",
         shipToPincode: data.shipToPincode,
         shipToGst: data.shipToGst,
         shipToPan: data.shipToPan,
-        shipToCity: data.shipToCity,
-        shipToAddress1: data.shipToAddress1,
-        shipToAddress2: data.shipToAddress2,
+        shipToCity: t(data.shipToCity),
+        shipToAddress1: t(data.shipToAddress1),
+        shipToAddress2: t(data.shipToAddress2),
       },
     };
     dispatch(createClient(payload)).then((res: any) => {
-      if (res.payload.data.success) {
-        handleClose();
-        reset();
+      if (res.payload?.data?.success) {
+        clearForm();
+        setOpen(false);
         dispatch(getClient());
-        setChecked(false);
       }
     });
   };
+
+  const onInvalid = () => showToast("Please fix the highlighted fields", "error");
+
+  const onExport = () => gridRef.current?.api.exportDataAsCsv({ fileName: "Clients.csv", columnKeys: ["c_id", "name", "gst", "mobile", "email", "city"] });
+
+  const totalClients = clientdata?.length ?? 0;
+  const shipLocked = sameAsBilling;
+  const lockedInput = shipLocked ? { readOnly: true } : {};
+  const lockedSx = shipLocked ? { "& .MuiInputBase-root": { backgroundColor: "#f8fafc" } } : undefined;
+
+  // Reusable formatted text fields
+  const upperField = (name: "gstNumber" | "panNumber" | "billToGst" | "shipToGst" | "shipToPan", label: string, re: RegExp, example: string, required: boolean, locked = false) => (
+    <Controller
+      name={name}
+      control={control}
+      rules={{ ...(required ? { required: `${label} is required` } : {}), pattern: { value: re, message: `Invalid ${label} (e.g. ${example})` } }}
+      render={({ field }) => (
+        <TextField
+          required={required}
+          fullWidth
+          label={label}
+          placeholder={example}
+          value={field.value}
+          onBlur={field.onBlur}
+          onChange={(e) => field.onChange(upper(e.target.value))}
+          error={!!errors[name]}
+          helperText={errors[name]?.message}
+          sx={locked ? lockedSx : undefined}
+          slotProps={{ ...endIcon(name.toLowerCase().includes("pan") ? <Icons.idcard2 size={22} /> : <Icons.tax size={22} />), htmlInput: { maxLength: re === PAN_RE ? 10 : 15, ...(locked ? lockedInput : {}) } }}
+        />
+      )}
+    />
+  );
+
+  const digitField = (name: "phoneNumber" | "billToPhone" | "billToPincode" | "shipToPincode", label: string, re: RegExp, message: string, maxLength: number, icon: React.ReactNode, locked = false) => (
+    <Controller
+      name={name}
+      control={control}
+      rules={{ required: `${label} is required`, pattern: { value: re, message } }}
+      render={({ field }) => (
+        <TextField
+          required
+          fullWidth
+          label={label}
+          value={field.value}
+          onBlur={field.onBlur}
+          onChange={(e) => field.onChange(digitsOnly(e.target.value))}
+          error={!!errors[name]}
+          helperText={errors[name]?.message}
+          sx={locked ? lockedSx : undefined}
+          slotProps={{ ...endIcon(icon), htmlInput: { maxLength, inputMode: "numeric", ...(locked ? lockedInput : {}) } }}
+        />
+      )}
+    />
+  );
+
   return (
     <>
-      <Dialog fullScreen open={open} onClose={handleClose} TransitionComponent={Transition}>
-        <form onSubmit={handleSubmit(onSubmit)}>
-          <AppBar sx={{ position: "relative" }}>
-            <Toolbar>
-              <IconButton edge="start" color="inherit" onClick={handleClose} aria-label="close">
+      <ConfirmationModel
+        open={confirmClose}
+        onClose={() => setConfirmClose(false)}
+        title="Discard changes?"
+        content="You have unsaved client details. Closing will discard them."
+        onConfirm={() => {
+          clearForm();
+          setConfirmClose(false);
+          setOpen(false);
+        }}
+        confirmText="Discard"
+        cancelText="Keep editing"
+      />
+
+      {/* Add client dialog */}
+      <Dialog fullScreen open={open} onClose={requestClose} TransitionComponent={Transition}>
+        <form onSubmit={handleSubmit(onSubmit, onInvalid)} noValidate className="h-full flex flex-col bg-neutral-50">
+          <div className="h-[64px] shrink-0 flex items-center gap-[12px] px-[20px] border-b border-neutral-200 bg-white">
+            <Tooltip title="Close">
+              <IconButton edge="start" onClick={requestClose} aria-label="close">
                 <CloseIcon />
               </IconButton>
-              <Typography sx={{ ml: 2, flex: 1 }} variant="h6" component="div">
+            </Tooltip>
+            <div className="h-[36px] w-[36px] rounded-md bg-cyan-100 text-cyan-700 flex items-center justify-center">
+              <GroupsIcon fontSize="small" />
+            </div>
+            <div className="flex-1">
+              <Typography component="h2" fontSize={17} fontWeight={600} className="text-slate-700 leading-tight">
                 Add Client
               </Typography>
-              <div className="flex items-center gap-3">
-                <LoadingButton
-                  onClick={() => {
-                    reset();
-                    setChecked(false);
-                  }}
-                  loadingPosition="start"
-                  disabled={createClientLoading}
-                  type="button"
-                  startIcon={<Icons.refresh />}
-                  variant="contained"
-                  sx={{ background: "white", color: "red" }}
-                  autoFocus
-                  color="inherit"
-                >
-                  reset
-                </LoadingButton>
-                <LoadingButton loadingPosition="start" loading={createClientLoading} type="submit" startIcon={<Icons.save />} variant="contained" sx={{ background: "white", color: "black" }} autoFocus color="inherit">
-                  save
-                </LoadingButton>
-              </div>
-            </Toolbar>
-          </AppBar>
-          <div className="sm:p-[20px] md:px-[100px] md:py-[30px] h-[calc(100vh-64px)] overflow-y-auto">
-            <div id="primary-item-details" className="flex items-center w-full py-[20px] gap-3">
-              <h2 id="primary-item-details" className="text-lg font-semibold">
-                Client Basic Details
-              </h2>
-              <Divider sx={{ borderBottomWidth: 2, borderColor: "#d4d4d4", flexGrow: 1 }} />
+              <Typography fontSize={12} className="text-slate-500">
+                Fields marked * are required
+              </Typography>
             </div>
+          </div>
 
-            <div className="grid lg:grid-cols-4 md:grid-cols-2 sm:grid-cols-1 gap-[30px] overflow-x-hidden">
-              <div className="">
-                <TextField
-                  error={!!errors.clientName}
-                  helperText={errors.clientName?.message}
-                  {...register("clientName", { required: "Client Name is required" })}
-                  fullWidth
-                  variant="filled"
-                  label="Client Name"
-                  slotProps={{
-                    input: {
-                      endAdornment: (
-                        <InputAdornment position="end">
-                          <Icons.user />
-                        </InputAdornment>
-                      ),
-                    },
-                  }}
-                />
-              </div>
-              <Controller
-                name="salesPersonName"
-                control={control}
-                render={({ field }) => (
+          <div className="flex-1 overflow-y-auto">
+            <div className="max-w-[1100px] mx-auto px-[16px] md:px-[24px] py-[24px] flex flex-col gap-[20px]">
+              {/* Client details */}
+              <Section icon={<BadgeIcon fontSize="small" />} title="Client Details" description="Basic identity, contact and registered address">
+                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-[20px]">
                   <TextField
-                    error={!!errors.salesPersonName}
-                    helperText={errors.salesPersonName?.message}
-                    {...field}
-                    label="Sales Person Name"
-                    variant="filled"
-                    slotProps={{
-                      input: {
-                        endAdornment: (
-                          <InputAdornment position="end">
-                            <Icons.user />
-                          </InputAdornment>
-                        ),
-                      },
-                    }}
+                    className="md:col-span-2"
+                    required
+                    autoFocus
+                    fullWidth
+                    label="Client Name"
+                    error={!!errors.clientName}
+                    helperText={errors.clientName?.message}
+                    slotProps={endIcon(<Icons.user />)}
+                    {...register("clientName", { required: "Client name is required", validate: notBlank })}
                   />
-                )}
-              />
-              <Controller
-                name="email"
-                rules={{
-                  required: false,
-                  pattern: {
-                    value: /^[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}$/i,
-                    message: "Invalid email address",
-                  },
-                }}
-                control={control}
-                render={({ field }) => (
+                  <TextField fullWidth label="Sales Person" slotProps={endIcon(<Icons.user />)} {...register("salesPersonName")} />
                   <TextField
+                    fullWidth
+                    type="email"
+                    label="Email"
+                    placeholder="name@company.com"
                     error={!!errors.email}
                     helperText={errors.email?.message}
-                    {...field}
-                    label="Email "
-                    variant="filled"
-                    slotProps={{
-                      input: {
-                        endAdornment: (
-                          <InputAdornment position="end">
-                            <Icons.email />
-                          </InputAdornment>
-                        ),
-                      },
-                    }}
+                    slotProps={endIcon(<Icons.email />)}
+                    {...register("email", { pattern: { value: EMAIL_RE, message: "Invalid email address" } })}
                   />
-                )}
-              />
-
-              <Controller
-                name="phoneNumber"
-                control={control}
-                rules={{ required: "Phone No. is required" }}
-                render={({ field }) => (
-                  <TextField
-                    type="number"
-                    error={!!errors.phoneNumber}
-                    helperText={errors.phoneNumber?.message}
-                    {...field}
-                    label="Phone No."
-                    variant="filled"
-                    slotProps={{
-                      input: {
-                        endAdornment: (
-                          <InputAdornment position="end">
-                            <Icons.call />
-                          </InputAdornment>
-                        ),
-                      },
-                      htmlInput: {
-                        min: 10,
-                      },
-                    }}
+                  {digitField("phoneNumber", "Phone No.", PHONE_RE, "Enter 10–12 digits", 12, <Icons.call />)}
+                  <TextField fullWidth label="Website" placeholder="https://" slotProps={endIcon(<Icons.website size={22} />)} {...register("website")} />
+                  <Controller
+                    name="country"
+                    control={control}
+                    rules={{ required: "Country is required" }}
+                    render={({ field }) => <SelectCountry required label="Country" varient="outlined" error={!!errors.country} helperText={errors.country?.message} onChange={field.onChange} value={field.value} />}
                   />
-                )}
-              />
-              <Controller
-                name="website"
-                control={control}
-                render={({ field }) => (
-                  <TextField
-                    error={!!errors.website}
-                    helperText={errors.website?.message}
-                    {...field}
-                    label="Website"
-                    variant="filled"
-                    slotProps={{
-                      input: {
-                        endAdornment: (
-                          <InputAdornment position="end">
-                            <Icons.website size={25} />
-                          </InputAdornment>
-                        ),
-                      },
-                    }}
+                  <Controller
+                    name="state"
+                    control={control}
+                    rules={{ required: "State is required" }}
+                    render={({ field }) => <SelectState required label="State" varient="outlined" error={!!errors.state} helperText={errors.state?.message} onChange={field.onChange} value={field.value} />}
                   />
-                )}
-              />
-              <Controller rules={{ required: "Country is required" }} control={control} name="country" render={({ field }) => <SelectCountry error={!!errors.country} varient="filled" helperText={errors.country?.message} onChange={field.onChange} value={field.value} />} />
-              <Controller rules={{ required: "State is required" }} control={control} name="state" render={({ field }) => <SelectState error={!!errors.state} varient="filled" helperText={errors.state?.message} onChange={field.onChange} value={field.value} />} />
-              <TextField
-                {...register("city", { required: "City is required" })}
-                error={!!errors.city}
-                helperText={errors.city?.message}
-                label="Pincode"
-                variant="filled"
-                slotProps={{
-                  input: {
-                    endAdornment: (
-                      <InputAdornment position="end">
-                        <Icons.tag />
-                      </InputAdornment>
-                    ),
-                  },
-                }}
-              />
-              <div className="lg:col-span-2">
-                <TextField
-                  fullWidth
-                  {...register("address", { required: "Address  is required" })}
-                  error={!!errors.address}
-                  helperText={errors.address?.message}
-                  label="Address"
-                  multiline
-                  rows={3}
-                  variant="filled"
-                  slotProps={{
-                    input: {
-                      endAdornment: (
-                        <InputAdornment position="end">
-                          <Icons.userAddress />
-                        </InputAdornment>
-                      ),
-                    },
-                  }}
-                />
-              </div>
-            </div>
-            <div className="flex items-center w-full py-[20px] gap-3 mt-[20px]">
-              <h2 className="text-lg font-semibold">Tax Details</h2>
-              <Divider sx={{ borderBottomWidth: 2, borderColor: "#d4d4d4", flexGrow: 1 }} />
-            </div>
-            <div className="grid lg:grid-cols-4 md:grid-cols-2 sm:grid-cols-1 gap-[30px] overflow-x-hidden">
-              <Controller
-                control={control}
-                name="gstNumber"
-                rules={{
-                  required: "GST Number is required",
-                }}
-                render={({ field }) => (
                   <TextField
-                    {...field}
-                    error={!!errors.gstNumber}
-                    helperText={errors.gstNumber?.message}
-                    label="GST Number "
-                    variant="filled"
-                    slotProps={{
-                      input: {
-                        endAdornment: (
-                          <InputAdornment position="end">
-                            <Icons.tax size={25} />
-                          </InputAdornment>
-                        ),
-                      },
-                    }}
-                  />
-                )}
-              />
-              <Controller
-                control={control}
-                name="panNumber"
-                rules={{
-                  required: "PAN Number is required",
-                }}
-                render={({ field }) => (
-                  <TextField
-                    {...field}
-                    error={!!errors.panNumber}
-                    helperText={errors.panNumber?.message}
-                    label="Pan Number"
-                    variant="filled"
-                    slotProps={{
-                      input: {
-                        endAdornment: (
-                          <InputAdornment position="end">
-                            <Icons.idcard2 size={25} />
-                          </InputAdornment>
-                        ),
-                      },
-                    }}
-                  />
-                )}
-              />
-            </div>
-            <div className="flex items-center w-full py-[20px] gap-3 mt-[20px]">
-              <h2 className="text-lg font-semibold">Branch Details</h2>
-              <Divider sx={{ borderBottomWidth: 2, borderColor: "#d4d4d4", flexGrow: 1 }} />
-            </div>
-            <div className=" flex flex-col gap-[30px] overflow-x-hidden">
-              <header className="flex items-center w-full gap-3">
-                <h3 id="" className="text-sm font-medium text-cyan-700">
-                  Billing Address
-                </h3>
-                <Divider
-                  sx={{
-                    borderBottomWidth: 1,
-                    borderColor: "#d4d4d4",
-                    flexGrow: 1,
-                    borderStyle: "dashed",
-                  }}
-                />
-              </header>
-              <div className="grid lg:grid-cols-4 md:grid-cols-2 sm:grid-cols-1 gap-[30px] overflow-x-hidden  ">
-                <TextField
-                  {...register("billToLabel", { required: "Label is required" })}
-                  error={!!errors.billToLabel}
-                  helperText={errors.billToLabel?.message}
-                  label="Label"
-                  variant="filled"
-                  slotProps={{
-                    input: {
-                      endAdornment: (
-                        <InputAdornment position="end">
-                          <Icons.label />
-                        </InputAdornment>
-                      ),
-                    },
-                  }}
-                />
-                <Controller
-                  rules={{ required: "Country is required" }}
-                  control={control}
-                  name="billToCountry"
-                  render={({ field }) => <SelectCountry error={!!errors.billToCountry} varient="filled" helperText={errors.billToCountry?.message} onChange={field.onChange} value={field.value} />}
-                />
-                <Controller
-                  rules={{ required: "State is required" }}
-                  control={control}
-                  name="billToState"
-                  render={({ field }) => <SelectState error={!!errors.billToState} varient="filled" helperText={errors.billToState?.message} onChange={field.onChange} value={field.value} />}
-                />
-
-                <TextField
-                  type="number"
-                  {...register("billToPhone", { required: "Phone is required" })}
-                  error={!!errors.billToPhone}
-                  helperText={errors.billToPhone?.message}
-                  label="Phone"
-                  variant="filled"
-                  slotProps={{
-                    input: {
-                      endAdornment: (
-                        <InputAdornment position="end">
-                          <Icons.call />
-                        </InputAdornment>
-                      ),
-                    },
-                    htmlInput: {
-                      min: 10,
-                    },
-                  }}
-                />
-                <TextField
-                  type="number"
-                  {...register("billToPincode", { required: "Pincode is required" })}
-                  error={!!errors.billToPincode}
-                  helperText={errors.billToPincode?.message}
-                  label="Pincode"
-                  variant="filled"
-                  slotProps={{
-                    input: {
-                      endAdornment: (
-                        <InputAdornment position="end">
-                          <Icons.call />
-                        </InputAdornment>
-                      ),
-                    },
-                    htmlInput: {
-                      min: 0,
-                    },
-                  }}
-                />
-                <TextField
-                  {...register("billToGst", { required: "GST is required" })}
-                  error={!!errors.billToGst}
-                  helperText={errors.billToGst?.message}
-                  label="GST Number"
-                  variant="filled"
-                  slotProps={{
-                    input: {
-                      endAdornment: (
-                        <InputAdornment position="end">
-                          <Icons.tax size={25} />
-                        </InputAdornment>
-                      ),
-                    },
-                  }}
-                />
-                <div></div>
-                <div className="lg:col-span-2">
-                  <TextField
+                    required
                     fullWidth
-                    {...register("billToAddresLine1", { required: "Address Line 1 is required" })}
+                    label="City"
+                    error={!!errors.city}
+                    helperText={errors.city?.message}
+                    slotProps={endIcon(<Icons.city2 />)}
+                    {...register("city", { required: "City is required", validate: notBlank })}
+                  />
+                  <TextField
+                    className="md:col-span-2 xl:col-span-3"
+                    required
+                    fullWidth
+                    multiline
+                    minRows={2}
+                    maxRows={5}
+                    label="Address"
+                    error={!!errors.address}
+                    helperText={errors.address?.message}
+                    {...register("address", { required: "Address is required", validate: notBlank })}
+                  />
+                </div>
+              </Section>
+
+              {/* Tax */}
+              <Section icon={<ReceiptLongIcon fontSize="small" />} title="Tax Details">
+                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-[20px]">
+                  {upperField("gstNumber", "GST Number", GST_RE, "07ABCDE1234F1Z5", true)}
+                  {upperField("panNumber", "PAN Number", PAN_RE, "ABCDE1234F", true)}
+                </div>
+              </Section>
+
+              {/* Billing */}
+              <Section
+                icon={<ReceiptIcon fontSize="small" />}
+                title="Billing Address"
+                description="Address used on invoices"
+                action={
+                  <Button size="small" variant="outlined" startIcon={<ContentCopyIcon fontSize="small" />} onClick={copyClientToBilling} sx={{ textTransform: "none" }}>
+                    Copy from client details
+                  </Button>
+                }
+              >
+                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-[20px]">
+                  <TextField
+                    required
+                    fullWidth
+                    label="Label"
+                    placeholder="e.g. Head Office"
+                    error={!!errors.billToLabel}
+                    helperText={errors.billToLabel?.message}
+                    slotProps={endIcon(<Icons.label />)}
+                    {...register("billToLabel", { required: "Label is required", validate: notBlank })}
+                  />
+                  <Controller
+                    name="billToCountry"
+                    control={control}
+                    rules={{ required: "Country is required" }}
+                    render={({ field }) => <SelectCountry required label="Country" varient="outlined" error={!!errors.billToCountry} helperText={errors.billToCountry?.message} onChange={field.onChange} value={field.value} />}
+                  />
+                  <Controller
+                    name="billToState"
+                    control={control}
+                    rules={{ required: "State is required" }}
+                    render={({ field }) => <SelectState required label="State" varient="outlined" error={!!errors.billToState} helperText={errors.billToState?.message} onChange={field.onChange} value={field.value} />}
+                  />
+                  {digitField("billToPhone", "Phone", PHONE_RE, "Enter 10–12 digits", 12, <Icons.call />)}
+                  {digitField("billToPincode", "Pincode", PIN_RE, "Enter a valid 6-digit pincode", 6, <Icons.tag />)}
+                  {upperField("billToGst", "GST Number", GST_RE, "07ABCDE1234F1Z5", true)}
+                  <TextField
+                    className="md:col-span-2 xl:col-span-3"
+                    required
+                    fullWidth
+                    multiline
+                    minRows={2}
+                    maxRows={4}
+                    label="Address Line 1"
                     error={!!errors.billToAddresLine1}
                     helperText={errors.billToAddresLine1?.message}
-                    label="Address Line 1"
-                    multiline
-                    rows={3}
-                    variant="filled"
-                    slotProps={{
-                      input: {
-                        endAdornment: (
-                          <InputAdornment position="end">
-                            <Icons.userAddress />
-                          </InputAdornment>
-                        ),
-                      },
-                    }}
+                    {...register("billToAddresLine1", { required: "Address line 1 is required", validate: notBlank })}
                   />
-                </div>
-                <div className="lg:col-span-2">
                   <TextField
+                    className="md:col-span-2 xl:col-span-3"
+                    required
                     fullWidth
-                    {...register("billToAddresLine2", { required: "Address Line 2 is required" })}
+                    multiline
+                    minRows={2}
+                    maxRows={4}
+                    label="Address Line 2"
                     error={!!errors.billToAddresLine2}
                     helperText={errors.billToAddresLine2?.message}
-                    label="Address Line 2"
-                    multiline
-                    rows={3}
-                    variant="filled"
-                    slotProps={{
-                      input: {
-                        endAdornment: (
-                          <InputAdornment position="end">
-                            <Icons.userAddress />
-                          </InputAdornment>
-                        ),
-                      },
-                    }}
+                    {...register("billToAddresLine2", { required: "Address line 2 is required", validate: notBlank })}
                   />
                 </div>
-              </div>
-              <header className="flex items-center w-full gap-3">
-                <h3 id="" className="text-sm font-medium text-cyan-700">
-                  Shipping Address
-                </h3>
-                <Divider
-                  sx={{
-                    borderBottomWidth: 1,
-                    borderColor: "#d4d4d4",
-                    flexGrow: 1,
-                    borderStyle: "dashed",
-                  }}
-                />
-              </header>
-              <div className="px-[10px]">
-                <FormControlLabel control={<Checkbox checked={checked} onChange={handleChange} />} label="Shipping address same as Billing address" />
-              </div>
-              <div className="grid lg:grid-cols-4 md:grid-cols-2 sm:grid-cols-1 gap-[30px] overflow-x-hidden  ">
-                <TextField
-                  focused={!!watch("shipToLabel")}
-                  {...register("shipToLabel", { required: "Label is required" })}
-                  error={!!errors.shipToLabel}
-                  helperText={errors.shipToLabel?.message}
-                  label="Label"
-                  variant="filled"
-                  slotProps={{
-                    input: {
-                      endAdornment: (
-                        <InputAdornment position="end">
-                          <Icons.label />
-                        </InputAdornment>
-                      ),
-                    },
-                  }}
-                />
-                <TextField
-                  focused={!!watch("shipToPan")}
-                  {...register("shipToPan", { required: "Pan Number is required" })}
-                  error={!!errors.shipToPan}
-                  helperText={errors.shipToPan?.message}
-                  label="Pan Number"
-                  variant="filled"
-                  slotProps={{
-                    input: {
-                      endAdornment: (
-                        <InputAdornment position="end">
-                          <Icons.idcard2 size={25} />
-                        </InputAdornment>
-                      ),
-                    },
-                  }}
-                />
-                <Controller
-                  rules={{ required: "Country is required" }}
-                  control={control}
-                  name="shipToCountry"
-                  render={({ field }) => <SelectCountry error={!!errors.shipToCountry} varient="filled" helperText={errors.shipToCountry?.message} onChange={field.onChange} value={field.value} />}
-                />
-                <Controller
-                  rules={{ required: "State is required" }}
-                  control={control}
-                  name="shipToState"
-                  render={({ field }) => <SelectState error={!!errors.shipToState} varient="filled" helperText={errors.shipToState?.message} onChange={field.onChange} value={field.value} />}
-                />
-                 <TextField
-                  focused={!!watch("shipToCity")}
-                  {...register("shipToCity", { required: "City is required" })}
-                  error={!!errors.shipToCity}
-                  helperText={errors.shipToCity?.message}
-                  label="City"
-                  variant="filled"
-                  slotProps={{
-                    input: {
-                      endAdornment: (
-                        <InputAdornment position="end">
-                          <Icons.city2 />
-                        </InputAdornment>
-                      ),
-                    },
-                  }}
-                />
-                <TextField
-                  focused={!!watch("shipToPincode")}
-                  {...register("shipToPincode", { required: "Pincode is required" })}
-                  error={!!errors.shipToPincode}
-                  helperText={errors.shipToPincode?.message}
-                  label="Pincode"
-                  variant="filled"
-                  slotProps={{
-                    input: {
-                      endAdornment: (
-                        <InputAdornment position="end">
-                          <Icons.tag />
-                        </InputAdornment>
-                      ),
-                    },
-                  }}
-                />
-                <TextField
-                  focused={!!watch("shipToCompany")}
-                  {...register("shipToCompany", { required: "Company is required" })}
-                  error={!!errors.shipToCompany}
-                  helperText={errors.shipToCompany?.message}
-                  label="Company"
-                  variant="filled"
-                  slotProps={{
-                    input: {
-                      endAdornment: (
-                        <InputAdornment position="end">
-                          <Icons.building />
-                        </InputAdornment>
-                      ),
-                    },
-                  }}
-                />
-                <TextField
-                  focused={!!watch("shipToGst")}
-                  {...register("shipToGst", { required: "GST is required" })}
-                  error={!!errors.shipToGst}
-                  helperText={errors.shipToGst?.message}
-                  label="GST Number"
-                  variant="filled"
-                  slotProps={{
-                    input: {
-                      endAdornment: (
-                        <InputAdornment position="end">
-                          <Icons.tax size={25} />
-                        </InputAdornment>
-                      ),
-                    },
-                  }}
-                />
-                <div className="lg:col-span-2">
+              </Section>
+
+              {/* Shipping */}
+              <Section
+                icon={<LocalShippingIcon fontSize="small" />}
+                title="Shipping Address"
+                description={shipLocked ? "Kept in sync with the billing address" : "Where goods are delivered"}
+                action={<FormControlLabel control={<Switch checked={sameAsBilling} onChange={(e) => toggleSameAsBilling(e.target.checked)} />} label={<span className="text-[14px] text-slate-600">Same as billing</span>} />}
+              >
+                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-[20px]">
                   <TextField
-                    focused={!!watch("shipToAddress1")}
+                    required
                     fullWidth
-                    {...register("shipToAddress1", { required: "Address Line 1 is required" })}
+                    label="Label"
+                    error={!!errors.shipToLabel}
+                    helperText={errors.shipToLabel?.message}
+                    sx={lockedSx}
+                    slotProps={{ ...endIcon(<Icons.label />), htmlInput: lockedInput }}
+                    {...register("shipToLabel", { required: "Label is required", validate: notBlank })}
+                  />
+                  <TextField
+                    required
+                    fullWidth
+                    label="Company"
+                    error={!!errors.shipToCompany}
+                    helperText={errors.shipToCompany?.message}
+                    sx={lockedSx}
+                    slotProps={{ ...endIcon(<Icons.building />), htmlInput: lockedInput }}
+                    {...register("shipToCompany", { required: "Company is required", validate: notBlank })}
+                  />
+                  {upperField("shipToPan", "PAN Number", PAN_RE, "ABCDE1234F", true, shipLocked)}
+                  <div className={shipLocked ? "pointer-events-none opacity-80" : undefined}>
+                    <Controller
+                      name="shipToCountry"
+                      control={control}
+                      rules={{ required: "Country is required" }}
+                      render={({ field }) => <SelectCountry required label="Country" varient="outlined" error={!!errors.shipToCountry} helperText={errors.shipToCountry?.message} onChange={field.onChange} value={field.value} />}
+                    />
+                  </div>
+                  <div className={shipLocked ? "pointer-events-none opacity-80" : undefined}>
+                    <Controller
+                      name="shipToState"
+                      control={control}
+                      rules={{ required: "State is required" }}
+                      render={({ field }) => <SelectState required label="State" varient="outlined" error={!!errors.shipToState} helperText={errors.shipToState?.message} onChange={field.onChange} value={field.value} />}
+                    />
+                  </div>
+                  <TextField
+                    required
+                    fullWidth
+                    label="City"
+                    error={!!errors.shipToCity}
+                    helperText={errors.shipToCity?.message}
+                    sx={lockedSx}
+                    slotProps={{ ...endIcon(<Icons.city2 />), htmlInput: lockedInput }}
+                    {...register("shipToCity", { required: "City is required", validate: notBlank })}
+                  />
+                  {digitField("shipToPincode", "Pincode", PIN_RE, "Enter a valid 6-digit pincode", 6, <Icons.tag />, shipLocked)}
+                  {upperField("shipToGst", "GST Number", GST_RE, "07ABCDE1234F1Z5", true, shipLocked)}
+                  <div className="hidden xl:block" />
+                  <TextField
+                    className="md:col-span-2 xl:col-span-3"
+                    required
+                    fullWidth
+                    multiline
+                    minRows={2}
+                    maxRows={4}
+                    label="Address Line 1"
                     error={!!errors.shipToAddress1}
                     helperText={errors.shipToAddress1?.message}
-                    label="Address Line 1"
-                    multiline
-                    rows={3}
-                    variant="filled"
-                    slotProps={{
-                      input: {
-                        endAdornment: (
-                          <InputAdornment position="end">
-                            <Icons.userAddress />
-                          </InputAdornment>
-                        ),
-                      },
-                    }}
+                    sx={lockedSx}
+                    slotProps={{ htmlInput: lockedInput }}
+                    {...register("shipToAddress1", { required: "Address line 1 is required", validate: notBlank })}
                   />
-                </div>
-                <div className="lg:col-span-2">
                   <TextField
-                    focused={!!watch("shipToAddress2")}
+                    className="md:col-span-2 xl:col-span-3"
+                    required
                     fullWidth
-                    {...register("shipToAddress2", { required: "Address Line 2 is required" })}
+                    multiline
+                    minRows={2}
+                    maxRows={4}
+                    label="Address Line 2"
                     error={!!errors.shipToAddress2}
                     helperText={errors.shipToAddress2?.message}
-                    label="Address Line 2"
-                    multiline
-                    rows={3}
-                    variant="filled"
-                    slotProps={{
-                      input: {
-                        endAdornment: (
-                          <InputAdornment position="end">
-                            <Icons.userAddress />
-                          </InputAdornment>
-                        ),
-                      },
-                    }}
+                    sx={lockedSx}
+                    slotProps={{ htmlInput: lockedInput }}
+                    {...register("shipToAddress2", { required: "Address line 2 is required", validate: notBlank })}
                   />
                 </div>
-              </div>
+              </Section>
             </div>
+          </div>
+
+          <div className="h-[64px] shrink-0 flex items-center justify-end gap-[10px] px-[20px] border-t border-neutral-200 bg-white">
+            <Button type="button" variant="outlined" color="error" startIcon={<RefreshIcon fontSize="small" />} onClick={clearForm} disabled={createClientLoading || !isDirty}>
+              Reset
+            </Button>
+            <Button type="button" variant="text" color="inherit" onClick={requestClose} disabled={createClientLoading}>
+              Cancel
+            </Button>
+            <LoadingButton loadingPosition="start" loading={createClientLoading} type="submit" startIcon={<Icons.save />} variant="contained">
+              Save Client
+            </LoadingButton>
           </div>
         </form>
       </Dialog>
-      <div className="h-full bg-white">
-        <div className="h-[90px] flex items-center px-[20px] justify-between border-b border-neutral-300">
-          <div className="flex items-center gap-[10px]">
-            <Typography variant="h2" fontSize={20} fontWeight={500}>
-              Client
-            </Typography>
-            <MuiTooltip title="Client" placement="right">
-              <Icons.outlineinfo className="text-cyan-700" />
-            </MuiTooltip>
+
+      {/* Client list */}
+      <div className="h-[calc(100vh-50px)] flex flex-col bg-white">
+        <div className="h-[64px] shrink-0 flex items-center justify-between gap-[12px] px-[20px] border-b border-neutral-200 bg-neutral-50">
+          <div className="flex items-center gap-[12px]">
+            <div className="h-[36px] w-[36px] rounded-md bg-cyan-100 text-cyan-700 flex items-center justify-center">
+              <GroupsIcon fontSize="small" />
+            </div>
+            <div>
+              <Typography component="h1" fontSize={17} fontWeight={600} className="text-slate-700 leading-tight">
+                Clients
+              </Typography>
+              <Typography fontSize={12} className="text-slate-500">
+                {totalClients} records
+              </Typography>
+            </div>
           </div>
-          <div className="flex items-center gap-[20px]">
-            <IconButton onClick={() => dispatch(getClient())}>
-              <Icons.refresh />
-            </IconButton>
-            <Button variant="contained" startIcon={<Icons.add />} onClick={handleClickOpen}>
-              Add New Client
-            </Button>
-          </div>
+          <Button variant="contained" size="small" startIcon={<Icons.add fontSize="small" />} onClick={() => setOpen(true)}>
+            Add Client
+          </Button>
         </div>
 
-        <MasterClientDetailTable />
+        <div className="min-h-[56px] shrink-0 flex flex-wrap items-center justify-end gap-[8px] px-[16px] py-[8px] border-b border-neutral-200">
+          <TextField
+            size="small"
+            placeholder="Search name, ID, GST, email, city..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            sx={{ width: 320, background: "white" }}
+            slotProps={{
+              input: {
+                startAdornment: (
+                  <InputAdornment position="start">
+                    <SearchIcon fontSize="small" />
+                  </InputAdornment>
+                ),
+              },
+            }}
+          />
+          <Tooltip title="Refresh">
+            <span>
+              <IconButton onClick={() => dispatch(getClient())} disabled={getClientLoading}>
+                <RefreshIcon />
+              </IconButton>
+            </span>
+          </Tooltip>
+          <Button variant="outlined" size="small" startIcon={<Icons.download fontSize="small" />} disabled={!totalClients} onClick={onExport}>
+            Export
+          </Button>
+        </div>
+
+        <div className="flex-1 min-h-0">
+          <MasterClientDetailTable gridRef={gridRef} searchText={search} className="h-full" />
+        </div>
       </div>
     </>
   );
