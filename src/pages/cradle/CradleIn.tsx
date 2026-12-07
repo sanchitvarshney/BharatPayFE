@@ -133,9 +133,7 @@ const CradleIn: React.FC = () => {
               <Typography component="h1" fontSize={20} fontWeight={600} className="text-slate-800 leading-tight">
                 Cradle In
               </Typography>
-              <Typography fontSize={13} className="text-slate-500">
-                Scan a swipe machine to record it as IN
-              </Typography>
+          
             </div>
           </div>
           <div className="flex items-center gap-[6px]">
