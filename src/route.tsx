@@ -107,6 +107,7 @@ import ManagePO from "./pages/procurement/ManagePO";
 import CompletedPO from "@/pages/procurement/CompletedPO";
 import UpdateProcurementLayout from "@/layouts/UpdateProcurementLayout";
 import MINFromPO from "@/pages/min/MINFromPO";
+import GatePassMIN from "@/pages/min/GatePassMIN";
 import ViewImage from "@/pages/queries/ViewImage";
 import MigrationUpload from "@/pages/upload/MigrationUpload";
 import MaterialManagement from "@/pages/materialManagement/MaterialManagement";
@@ -797,6 +798,16 @@ export const router = createBrowserRouter([
           </MainLayout>
         ),
         path: "/material-in-with-po",
+      },
+      {
+        element: (
+          <MainLayout>
+            <MinLayout>
+              <GatePassMIN />
+            </MinLayout>
+          </MainLayout>
+        ),
+        path: "/material-in-with-gp",
       },
         {
         element: (
