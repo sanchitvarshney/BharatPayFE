@@ -33,6 +33,8 @@ import PictureAsPdfOutlinedIcon from "@mui/icons-material/PictureAsPdfOutlined";
 import ImageOutlinedIcon from "@mui/icons-material/ImageOutlined";
 import OpenInNewIcon from "@mui/icons-material/OpenInNew";
 import AttachFileIcon from "@mui/icons-material/AttachFile";
+import FileDownloadOutlinedIcon from "@mui/icons-material/FileDownloadOutlined";
+import ReceiptLongOutlinedIcon from "@mui/icons-material/ReceiptLongOutlined";
 import { showToast } from "@/utils/toasterContext";
 import { Icons } from "@/components/icons";
 import { rangePresets } from "@/utils/rangePresets";
@@ -100,7 +102,7 @@ const ManageGP: React.FC = () => {
           <MoreVertIcon fontSize="small" />
         </IconButton>
       ),
-      width: 50,
+      width: 60,
     },
     {
       headerName: "#",
@@ -447,8 +449,21 @@ const ManageGP: React.FC = () => {
             horizontal: "right",
           }}
         >
-          <MenuItem onClick={handlePrintChallan}>Download</MenuItem>
-       
+          <MenuItem onClick={handlePrintChallan} sx={{ minWidth: 180, gap: 1.25, fontSize: 14 }}>
+            <FileDownloadOutlinedIcon fontSize="small" sx={{ color: "#0891b2" }} />
+            Gate Pass
+          </MenuItem>
+          <MenuItem
+            disabled={!(Array.isArray(selectedRow?.documents) && selectedRow.documents.length > 0)}
+            onClick={() => {
+              setDocsRow(selectedRow);
+              setAnchorEl(null);
+            }}
+            sx={{ minWidth: 180, gap: 1.25, fontSize: 14 }}
+          >
+            <ReceiptLongOutlinedIcon fontSize="small" sx={{ color: "#7c3aed" }} />
+            View Invoice
+          </MenuItem>
         </Menu>
 
         <Dialog open={Boolean(docsRow)} onClose={() => setDocsRow(null)} maxWidth="sm" fullWidth>
