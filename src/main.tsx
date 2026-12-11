@@ -17,6 +17,7 @@ import { SocketProvider } from "./components/context/SocketContext.tsx";
 import { GoogleOAuthProvider } from "@react-oauth/google";
 import RootLayout from "./layouts/layout.tsx";
 import ErrorBoundary from "./pages/errorBoundary/ErrorBoundary.tsx";
+import IpBlockedOverlay from "./components/shared/IpBlockedOverlay.tsx";
 
 
 const googleId = import.meta.env.VITE_REACT_APP_GOOGLE_CLIENT_ID;
@@ -74,6 +75,7 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
             <RouterProvider router={router} />
             </RootLayout>
             <ToasterConsumer />
+            <IpBlockedOverlay />
           </SocketProvider>
         </ToasterProvider>
       </ThemeProvider>

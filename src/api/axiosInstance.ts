@@ -6,6 +6,7 @@ import { showToast } from "@/utils/toasterContext";
 import { getApiMessage } from "@/utils/getApiMessage";
 import { getIndianFYSessionKeyForDate, isPlausibleFYSessionKey } from "@/utils/indianFinancialYear";
 import { setReturnTo } from "@/utils/returnTo";
+import { IP_BLOCKED_DEFAULT_MESSAGE, isIpBlockedResponse, setIpBlocked } from "@/utils/ipBlock";
 
 let cachedFingerprint = "unknown";
 let fingerprintLoading: Promise<void> | null = null;
@@ -61,10 +62,21 @@ axiosInstance.interceptors.request.use(async (config) => {
 
 axiosInstance.interceptors.response.use(
   (response) => {
+    if (isIpBlockedResponse(response.data)) {
+      const message = response.data.message || IP_BLOCKED_DEFAULT_MESSAGE;
+      setIpBlocked(message);
+      return Promise.reject(new Error(message));
+    }
     return response;
   },
   (error) => {
-   
+    const data = error.response?.data;
+    if (isIpBlockedResponse(data)) {
+      // Blocking overlay replaces the toast for this case.
+      setIpBlocked(data.message || IP_BLOCKED_DEFAULT_MESSAGE);
+      return Promise.reject(error);
+    }
+
     if (error.response?.status === 401) {
       if (globalThis.window !== undefined) {
         setReturnTo(`${globalThis.window.location.pathname}${globalThis.window.location.search}`);
