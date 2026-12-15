@@ -44,14 +44,12 @@ export const getListofPo = createAsyncThunk<
 
 export const getListofCompletedPo = createAsyncThunk<
   AxiosResponse<PoListResponse>,
-  { wise: "powise" | "datewise" | "vendorwise" | string ; data: string; limit: number; page: number }
+  { wise: "powise" | "datewise" | "vendorwise" | string ; data: string; limit: number; page: number; status?: string }
 >("po/fetchCompletedData4PO", async (payload) => {
-
-  const response = await axiosInstance.get(
-    payload.wise === "powise"
-      ? `/po/fetchCompletePO?wise=powise&data=${payload.data}&limit=${payload.limit}&page=${payload.page}`
-      : `/po/fetchCompletePO?wise=datewise&data=${payload.data}&limit=${payload.limit}&page=${payload.page}`
-  );
+  const wise = payload.wise === "powise" ? "powise" : "datewise";
+  const params: Record<string, string | number> = { wise, data: payload.data, limit: payload.limit, page: payload.page };
+  if (wise === "datewise" && payload.status) params.status = payload.status;
+  const response = await axiosInstance.get("/po/fetchCompletePO", { params });
 
   return response.data;
 });
@@ -272,9 +270,14 @@ const procurementPoSlice = createSlice({
       })
       .addCase(getListofCompletedPo.fulfilled, (state, action) => {
         state.loading = false;
-        const body: any = action.payload?.data;
+        const res: any = action.payload;
+        const body: any = res?.data;
+        // Rows may be at res.data (with pagination beside it) or nested at res.data.data
+        const rows = Array.isArray(body?.data) ? body.data : Array.isArray(body) ? body : null;
+        const pagination = body?.pagination ?? res?.pagination ?? null;
+        const failed = res?.success === false || body?.success === false;
         // No records → clear, so rows from the previous search don't stay on screen
-        state.completedPoData = body?.success !== false && Array.isArray(body?.data) ? body : [];
+        state.completedPoData = !failed && rows ? { data: rows, pagination } : [];
       })
       .addCase(getListofCompletedPo.rejected, (state, action) => {
         state.loading = false;

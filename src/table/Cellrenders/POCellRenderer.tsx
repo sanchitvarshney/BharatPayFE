@@ -136,7 +136,7 @@ const POCellRenderer: React.FC<POCellRendererProps> = ({ props, customFunction }
                   data["hsnCode"]=res.payload.data.data.hsn;
                        data["gstRate"]=res.payload.data.data.gst_rate;
                   data["type"] = res.payload.data.data.type;
-                  api.refreshCells({ rowNodes: [props.node], columns: ["type"] });
+                  api.refreshCells({ rowNodes: [props.node], columns: ["type", "hsnCode", "gstRate"], force: true });
                     loadInitialRate(res.payload.data.data);
                 }
               });
@@ -316,7 +316,8 @@ const POCellRenderer: React.FC<POCellRendererProps> = ({ props, customFunction }
       case "foreignValue":
         return <span>{value % 1 == 0 ? value : value?.toFixed(2) ?? "0.00"}</span>;
       case "hsnCode":
-        return <Input onChange={handleInputChange} value={value} type="text" placeholder={colDef.headerName} className="w-[100%] custom-input" />;
+        // Filled from the selected component; not user-editable
+        return <Input disabled readOnly value={value} type="text" placeholder={colDef.headerName} className="w-[100%] custom-input" />;
       case "gstRate":
         return (
           <Input
