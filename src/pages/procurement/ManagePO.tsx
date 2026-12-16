@@ -1,4 +1,9 @@
-import React, { useCallback, useMemo, useRef, useState } from "react";
+import React, {
+  useCallback,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 import * as XLSX from "xlsx";
 import dayjs, { Dayjs } from "dayjs";
@@ -39,10 +44,18 @@ import CustomPagination from "@/components/reusable/CustomPagination";
 import CustomLoadingOverlay from "@/components/reusable/CustomLoadingOverlay";
 import RangeSelect from "@/components/reusable/antSelecters/RangeSelect";
 import { useAppDispatch, useAppSelector } from "@/hooks/useReduxHook";
-import { cancelPO, getListofPo, poPrint, setDateRange } from "@/features/procurement/poSlices";
+import {
+  cancelPO,
+  getListofPo,
+  poPrint,
+  setDateRange,
+} from "@/features/procurement/poSlices";
 import { showToast } from "@/utils/toasterContext";
 import { rangePresets } from "@/utils/rangePresets";
-import { leftAlignedColumn, rightAlignedColumn } from "@/utils/agGridAlignUtils";
+import {
+  leftAlignedColumn,
+  rightAlignedColumn,
+} from "@/utils/agGridAlignUtils";
 
 type SearchMode = "datewise" | "powise";
 type Query = { wise: SearchMode; data: string; label: string };
@@ -55,7 +68,10 @@ const EMPTY_STATE_HTML = `<div style="display:flex;flex-direction:column;align-i
 </div>`;
 
 const REASON_MAX = 500;
-const statusKey = (v: unknown) => String(v ?? "").trim().toUpperCase();
+const statusKey = (v: unknown) =>
+  String(v ?? "")
+    .trim()
+    .toUpperCase();
 
 const num = (v: unknown) => {
   const n = Number(v);
@@ -64,13 +80,18 @@ const num = (v: unknown) => {
 
 const ManagePO: React.FC = () => {
   const dispatch = useAppDispatch();
-  const { managePoData, loading, cancelLoading } = useAppSelector((state) => state.po);
+  const { managePoData, loading, cancelLoading } = useAppSelector(
+    (state) => state.po,
+  );
   const gridRef = useRef<AgGridReact<any>>(null);
 
   const [collapsed, setCollapsed] = useState(false);
   const [mode, setMode] = useState<SearchMode>("datewise");
   const [po, setPo] = useState("");
-  const [date, setDate] = useState<{ from: Dayjs | null; to: Dayjs | null }>({ from: null, to: null });
+  const [date, setDate] = useState<{ from: Dayjs | null; to: Dayjs | null }>({
+    from: null,
+    to: null,
+  });
   const [query, setQuery] = useState<Query | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
@@ -79,17 +100,17 @@ const ManagePO: React.FC = () => {
   const [cancelReason, setCancelReason] = useState("");
   const [reasonTouched, setReasonTouched] = useState(false);
 
-  // Ignore results left in the store from an earlier visit until this page runs its own search
-  const rows: any[] = useMemo(() => (query && Array.isArray(managePoData?.data) ? managePoData.data : []), [managePoData, query]);
+  const rows: any[] = useMemo(
+    () => (query && Array.isArray(managePoData?.data) ? managePoData.data : []),
+    [managePoData, query],
+  );
   const pagination = managePoData?.pagination;
   const totalRecords: number = pagination?.total ?? rows.length;
-
-
   const fetchList = useCallback(
     (q: Query, page: number, limit: number) => {
       dispatch(getListofPo({ wise: q.wise, data: q.data, page, limit }));
     },
-    [dispatch]
+    [dispatch],
   );
 
   const handleSearch = () => {
@@ -108,7 +129,11 @@ const ManagePO: React.FC = () => {
       }
       const from = dayjs(date.from).format("DD-MM-YYYY");
       const to = dayjs(date.to).format("DD-MM-YYYY");
-      q = { wise: "datewise", data: `${from}-${to}`, label: `${dayjs(date.from).format("DD MMM YYYY")} – ${dayjs(date.to).format("DD MMM YYYY")}` };
+      q = {
+        wise: "datewise",
+        data: `${from}-${to}`,
+        label: `${dayjs(date.from).format("DD MMM YYYY")} – ${dayjs(date.to).format("DD MMM YYYY")}`,
+      };
       dispatch(setDateRange(q.data as any));
     }
     setQuery(q);
@@ -144,11 +169,12 @@ const ManagePO: React.FC = () => {
       setPrintingId(id);
       dispatch(poPrint({ id }))
         .then((res: any) => {
-          if (res.meta?.requestStatus === "rejected") showToast(res.payload?.message || "Failed to download PO", "error");
+          if (res.meta?.requestStatus === "rejected")
+            showToast(res.payload?.message || "Failed to download PO", "error");
         })
         .finally(() => setPrintingId(null));
     },
-    [dispatch]
+    [dispatch],
   );
 
   const openCancel = useCallback((row: any) => {
@@ -168,13 +194,23 @@ const ManagePO: React.FC = () => {
       setReasonTouched(true);
       return;
     }
-    dispatch(cancelPO({ purchase_order: cancelRow?.po_transaction, remark })).then((res: any) => {
+    dispatch(
+      cancelPO({ purchase_order: cancelRow?.po_transaction, remark }),
+    ).then((res: any) => {
       if (res.payload?.data?.success) {
-        showToast(res.payload?.data?.message || "PO cancelled successfully", "success");
+        showToast(
+          res.payload?.data?.message || "PO cancelled successfully",
+          "success",
+        );
         setCancelRow(null);
         handleRefresh();
       } else {
-        showToast(res.payload?.data?.message || res.error?.message || "Failed to cancel PO", "error");
+        showToast(
+          res.payload?.data?.message ||
+            res.error?.message ||
+            "Failed to cancel PO",
+          "error",
+        );
       }
     });
   };
@@ -183,7 +219,8 @@ const ManagePO: React.FC = () => {
     () => [
       {
         headerName: "#",
-        valueGetter: (p: any) => (currentPage - 1) * pageSize + (p.node?.rowIndex ?? 0) + 1,
+        valueGetter: (p: any) =>
+          (currentPage - 1) * pageSize + (p.node?.rowIndex ?? 0) + 1,
         width: 70,
         maxWidth: 70,
         sortable: false,
@@ -195,7 +232,12 @@ const ManagePO: React.FC = () => {
         cellClass: "font-mono font-[500] text-slate-700",
         ...leftAlignedColumn,
       },
-      { headerName: "Created At", field: "po_reg_date", minWidth: 120, ...leftAlignedColumn },
+      {
+        headerName: "Created At",
+        field: "po_reg_date",
+        minWidth: 120,
+        ...leftAlignedColumn,
+      },
       {
         headerName: "Status",
         field: "po_status",
@@ -203,10 +245,34 @@ const ManagePO: React.FC = () => {
         cellRenderer: StatusChipCellRenderer,
         ...leftAlignedColumn,
       },
-      { headerName: "Vendor Id", field: "vendor_id", minWidth: 110, ...leftAlignedColumn },
-      { headerName: "Vendor Name", field: "vendor_name", flex: 1, minWidth: 200, tooltipField: "vendor_name", ...leftAlignedColumn },
-      { headerName: "Part Code", field: "Item_code", minWidth: 120, ...leftAlignedColumn },
-      { headerName: "Component Name", field: "item_name", flex: 1, minWidth: 200, tooltipField: "item_name", ...leftAlignedColumn },
+      {
+        headerName: "Vendor Id",
+        field: "vendor_id",
+        minWidth: 110,
+        ...leftAlignedColumn,
+      },
+      {
+        headerName: "Vendor Name",
+        field: "vendor_name",
+        flex: 1,
+        minWidth: 200,
+        tooltipField: "vendor_name",
+        ...leftAlignedColumn,
+      },
+      {
+        headerName: "Part Code",
+        field: "Item_code",
+        minWidth: 120,
+        ...leftAlignedColumn,
+      },
+      {
+        headerName: "Component Name",
+        field: "item_name",
+        flex: 1,
+        minWidth: 200,
+        tooltipField: "item_name",
+        ...leftAlignedColumn,
+      },
       {
         headerName: "Order Qty",
         field: "po_order_qty",
@@ -225,7 +291,12 @@ const ManagePO: React.FC = () => {
         },
         ...rightAlignedColumn,
       },
-      { headerName: "Created By", field: "po_reg_by", minWidth: 140, ...leftAlignedColumn },
+      {
+        headerName: "Created By",
+        field: "po_reg_by",
+        minWidth: 140,
+        ...leftAlignedColumn,
+      },
       {
         headerName: "Actions",
         colId: "actions",
@@ -235,19 +306,48 @@ const ManagePO: React.FC = () => {
         maxWidth: 110,
         cellRenderer: (params: ICellRendererParams) => {
           const busy = printingId === params.data?.po_transaction;
-          const alreadyCancelled = statusKey(params.data?.po_status).includes("CANCEL");
+          const alreadyCancelled = statusKey(params.data?.po_status).includes(
+            "CANCEL",
+          );
+  
+          const pendingQty = num(params.data?.po_pending_qty);
+          const orderQty = num(params.data?.po_order_qty);
+          const fullyReceived = pendingQty <= 0;
+          const partiallyReceived = !fullyReceived && pendingQty < orderQty;
+          const cancelDisabled = alreadyCancelled || fullyReceived || partiallyReceived;
+          const cancelTooltip = alreadyCancelled
+            ? "Already cancelled"
+            : fullyReceived
+              ? "Fully received – nothing pending to cancel"
+              : partiallyReceived
+                ? "Partially received – cannot cancel"
+                : "Cancel PO";
           return (
             <div className="flex items-center gap-[2px] h-full">
               <Tooltip title="Download PO PDF">
                 <span>
-                  <IconButton size="small" color="primary" disabled={Boolean(printingId)} onClick={() => handleDownloadPdf(params.data)}>
-                    {busy ? <CircularProgress size={16} /> : <PictureAsPdfOutlinedIcon fontSize="small" />}
+                  <IconButton
+                    size="small"
+                    color="primary"
+                    disabled={Boolean(printingId)}
+                    onClick={() => handleDownloadPdf(params.data)}
+                  >
+                    {busy ? (
+                      <CircularProgress size={16} />
+                    ) : (
+                      <PictureAsPdfOutlinedIcon fontSize="small" />
+                    )}
                   </IconButton>
                 </span>
               </Tooltip>
-              <Tooltip title={alreadyCancelled ? "Already cancelled" : "Cancel PO"}>
+              <Tooltip title={cancelTooltip}>
                 <span>
-                  <IconButton size="small" color="error" disabled={alreadyCancelled} onClick={() => openCancel(params.data)}>
+                  <IconButton
+                    size="small"
+                    color="error"
+                    disabled={cancelDisabled}
+                    onClick={() => openCancel(params.data)}
+                  >
                     <CancelOutlinedIcon fontSize="small" />
                   </IconButton>
                 </span>
@@ -257,7 +357,7 @@ const ManagePO: React.FC = () => {
         },
       },
     ],
-    [currentPage, pageSize, printingId, handleDownloadPdf, openCancel]
+    [currentPage, pageSize, printingId, handleDownloadPdf, openCancel],
   );
 
   // Exports the rows on the current page
@@ -267,29 +367,49 @@ const ManagePO: React.FC = () => {
       return;
     }
     const exportCols = columnDefs.filter((col) => col.field);
-    const data = rows.map((row) => Object.fromEntries(exportCols.map((col) => [col.headerName, row?.[col.field as string] ?? ""])));
+    const data = rows.map((row) =>
+      Object.fromEntries(
+        exportCols.map((col) => [
+          col.headerName,
+          row?.[col.field as string] ?? "",
+        ]),
+      ),
+    );
     const worksheet = XLSX.utils.json_to_sheet(data);
-    worksheet["!cols"] = exportCols.map((col) => ({ wch: Math.max(String(col.headerName).length + 2, 14) }));
+    worksheet["!cols"] = exportCols.map((col) => ({
+      wch: Math.max(String(col.headerName).length + 2, 14),
+    }));
     const workbook = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(workbook, worksheet, "Manage PO");
     XLSX.writeFile(workbook, `manage_po_${dayjs().format("DD-MM-YYYY")}.xlsx`);
   };
 
-  const defaultColDef = useMemo<ColDef>(() => ({ filter: false, sortable: true, suppressHeaderMenuButton: true }), []);
+  const defaultColDef = useMemo<ColDef>(
+    () => ({ filter: false, sortable: true, suppressHeaderMenuButton: true }),
+    [],
+  );
 
-  const canSearch = mode === "powise" ? Boolean(po.trim()) : Boolean(date.from && date.to);
+  const canSearch =
+    mode === "powise" ? Boolean(po.trim()) : Boolean(date.from && date.to);
 
   return (
     <div className="flex bg-white h-[calc(100vh-100px)] overflow-hidden">
       {/* Filter panel */}
-      <aside className={`shrink-0 flex flex-col border-r border-neutral-200 transition-all duration-200 overflow-hidden ${collapsed ? "w-0 border-r-0" : "w-[340px]"}`}>
+      <aside
+        className={`shrink-0 flex flex-col border-r border-neutral-200 transition-all duration-200 overflow-hidden ${collapsed ? "w-0 border-r-0" : "w-[340px]"}`}
+      >
         <div className="h-[64px] shrink-0 flex items-center justify-between gap-[12px] px-[16px] border-b border-neutral-200 bg-neutral-50">
           <div className="flex items-center gap-[12px] min-w-0">
             <div className="h-[36px] w-[36px] shrink-0 rounded-md bg-cyan-100 text-cyan-700 flex items-center justify-center">
               <ReceiptLongIcon fontSize="small" />
             </div>
             <div className="min-w-0">
-              <Typography component="h1" fontSize={17} fontWeight={600} className="text-slate-700 leading-tight">
+              <Typography
+                component="h1"
+                fontSize={17}
+                fontWeight={600}
+                className="text-slate-700 leading-tight"
+              >
                 Manage PO
               </Typography>
               <Typography fontSize={12} className="text-slate-500 truncate">
@@ -312,14 +432,31 @@ const ManagePO: React.FC = () => {
           }}
         >
           <div className="flex flex-col gap-[8px]">
-            <Typography fontSize={12} fontWeight={600} className="text-slate-500 uppercase tracking-wide">
+            <Typography
+              fontSize={12}
+              fontWeight={600}
+              className="text-slate-500 uppercase tracking-wide"
+            >
               Search by
             </Typography>
-            <ToggleButtonGroup fullWidth size="small" exclusive color="primary" value={mode} onChange={(_, v: SearchMode | null) => v && setMode(v)}>
-              <ToggleButton value="datewise" sx={{ textTransform: "none", gap: 1 }}>
+            <ToggleButtonGroup
+              fullWidth
+              size="small"
+              exclusive
+              color="primary"
+              value={mode}
+              onChange={(_, v: SearchMode | null) => v && setMode(v)}
+            >
+              <ToggleButton
+                value="datewise"
+                sx={{ textTransform: "none", gap: 1 }}
+              >
                 <DateRangeIcon fontSize="small" /> Date range
               </ToggleButton>
-              <ToggleButton value="powise" sx={{ textTransform: "none", gap: 1 }}>
+              <ToggleButton
+                value="powise"
+                sx={{ textTransform: "none", gap: 1 }}
+              >
                 <TagIcon fontSize="small" /> PO number
               </ToggleButton>
             </ToggleButtonGroup>
@@ -327,13 +464,19 @@ const ManagePO: React.FC = () => {
 
           {mode === "datewise" ? (
             <div className="flex flex-col gap-[6px]">
-              <Typography fontSize={13} fontWeight={500} className="text-slate-600">
+              <Typography
+                fontSize={13}
+                fontWeight={500}
+                className="text-slate-600"
+              >
                 PO created between
               </Typography>
               <RangeSelect
                 value={date}
                 onChange={setDate}
-                disabledDate={(current) => (current ? current > dayjs().endOf("day") : false)}
+                disabledDate={(current) =>
+                  current ? current > dayjs().endOf("day") : false
+                }
                 format="DD/MM/YYYY"
                 presets={rangePresets}
                 placeholder={["Start date", "End date"]}
@@ -358,7 +501,11 @@ const ManagePO: React.FC = () => {
                 ),
                 endAdornment: po ? (
                   <InputAdornment position="end">
-                    <IconButton size="small" aria-label="Clear PO number" onClick={() => setPo("")}>
+                    <IconButton
+                      size="small"
+                      aria-label="Clear PO number"
+                      onClick={() => setPo("")}
+                    >
                       <CloseIcon fontSize="small" />
                     </IconButton>
                   </InputAdornment>
@@ -372,10 +519,20 @@ const ManagePO: React.FC = () => {
         </form>
 
         <div className="h-[60px] shrink-0 flex items-center justify-end gap-[8px] px-[16px] border-t border-neutral-200 bg-neutral-50">
-          <Button variant="text" onClick={handleReset} disabled={loading || !canSearch}>
+          <Button
+            variant="text"
+            onClick={handleReset}
+            disabled={loading || !canSearch}
+          >
             Reset
           </Button>
-          <LoadingButton variant="contained" loading={loading} loadingPosition="start" startIcon={<SearchIcon fontSize="small" />} onClick={handleSearch}>
+          <LoadingButton
+            variant="contained"
+            loading={loading}
+            loadingPosition="start"
+            startIcon={<SearchIcon fontSize="small" />}
+            onClick={handleSearch}
+          >
             Search
           </LoadingButton>
         </div>
@@ -394,7 +551,11 @@ const ManagePO: React.FC = () => {
             )}
             <div className="min-w-0">
               <div className="flex items-baseline gap-[8px]">
-                <Typography fontSize={16} fontWeight={600} className="text-slate-700">
+                <Typography
+                  fontSize={16}
+                  fontWeight={600}
+                  className="text-slate-700"
+                >
                   Results
                 </Typography>
                 {query && (
@@ -404,7 +565,15 @@ const ManagePO: React.FC = () => {
                 )}
               </div>
               {query ? (
-                <Chip size="small" variant="outlined" label={query.label} icon={query.wise === "datewise" ? <DateRangeIcon /> : <TagIcon />} sx={{ mt: 0.25, height: 22, fontSize: 12 }} />
+                <Chip
+                  size="small"
+                  variant="outlined"
+                  label={query.label}
+                  icon={
+                    query.wise === "datewise" ? <DateRangeIcon /> : <TagIcon />
+                  }
+                  sx={{ mt: 0.25, height: 22, fontSize: 12 }}
+                />
               ) : (
                 <Typography fontSize={12} className="text-slate-400">
                   No search run yet
@@ -416,12 +585,21 @@ const ManagePO: React.FC = () => {
           <div className="flex items-center gap-[8px]">
             <Tooltip title="Refresh">
               <span>
-                <IconButton onClick={handleRefresh} disabled={!query || loading}>
+                <IconButton
+                  onClick={handleRefresh}
+                  disabled={!query || loading}
+                >
                   <RefreshIcon />
                 </IconButton>
               </span>
             </Tooltip>
-            <Button variant="outlined" size="small" startIcon={<FileDownloadOutlinedIcon fontSize="small" />} disabled={!rows.length || loading} onClick={handleExportExcel}>
+            <Button
+              variant="outlined"
+              size="small"
+              startIcon={<FileDownloadOutlinedIcon fontSize="small" />}
+              disabled={!rows.length || loading}
+              onClick={handleExportExcel}
+            >
               Export Excel
             </Button>
           </div>
@@ -432,7 +610,9 @@ const ManagePO: React.FC = () => {
             ref={gridRef}
             loadingOverlayComponent={CustomLoadingOverlay}
             loading={loading}
-            overlayNoRowsTemplate={query ? OverlayNoRowsTemplate : EMPTY_STATE_HTML}
+            overlayNoRowsTemplate={
+              query ? OverlayNoRowsTemplate : EMPTY_STATE_HTML
+            }
             suppressCellFocus={true}
             rowData={rows}
             columnDefs={columnDefs}
@@ -456,13 +636,24 @@ const ManagePO: React.FC = () => {
         )}
       </section>
 
-      <Dialog open={Boolean(cancelRow)} onClose={closeCancel} maxWidth="sm" fullWidth>
-        <DialogTitle sx={{ display: "flex", alignItems: "center", gap: 1.5, pb: 1 }}>
+      <Dialog
+        open={Boolean(cancelRow)}
+        onClose={closeCancel}
+        maxWidth="sm"
+        fullWidth
+      >
+        <DialogTitle
+          sx={{ display: "flex", alignItems: "center", gap: 1.5, pb: 1 }}
+        >
           <span className="h-[36px] w-[36px] rounded-full bg-red-50 text-red-600 flex items-center justify-center">
             <WarningAmberRoundedIcon fontSize="small" />
           </span>
           <span>
-            <Typography fontSize={17} fontWeight={600} className="text-slate-800 leading-tight">
+            <Typography
+              fontSize={17}
+              fontWeight={600}
+              className="text-slate-800 leading-tight"
+            >
               Cancel purchase order?
             </Typography>
             <Typography fontSize={12} className="text-slate-500">
@@ -473,14 +664,21 @@ const ManagePO: React.FC = () => {
         <DialogContent>
           <div className="rounded-md border border-neutral-200 bg-neutral-50 px-[14px] py-[10px] mb-[16px] grid grid-cols-[110px_1fr] gap-y-[4px] text-[13px]">
             <span className="text-slate-500">PO Number</span>
-            <span className="font-mono font-[600] text-slate-800">{cancelRow?.po_transaction ?? "-"}</span>
+            <span className="font-mono font-[600] text-slate-800">
+              {cancelRow?.po_transaction ?? "-"}
+            </span>
             <span className="text-slate-500">Vendor</span>
-            <span className="text-slate-800">{cancelRow?.vendor_name ?? "-"}</span>
+            <span className="text-slate-800">
+              {cancelRow?.vendor_name ?? "-"}
+            </span>
             <span className="text-slate-500">Component</span>
-            <span className="text-slate-800">{cancelRow?.item_name ?? "-"}</span>
+            <span className="text-slate-800">
+              {cancelRow?.item_name ?? "-"}
+            </span>
             <span className="text-slate-500">Pending Qty</span>
             <span className="text-slate-800">
-              {cancelRow?.po_pending_qty ?? "-"} of {cancelRow?.po_order_qty ?? "-"}
+              {cancelRow?.po_pending_qty ?? "-"} of{" "}
+              {cancelRow?.po_order_qty ?? "-"}
             </span>
           </div>
           <TextField
@@ -490,19 +688,36 @@ const ManagePO: React.FC = () => {
             multiline
             minRows={3}
             value={cancelReason}
-            onChange={(e) => setCancelReason(e.target.value.slice(0, REASON_MAX))}
+            onChange={(e) =>
+              setCancelReason(e.target.value.slice(0, REASON_MAX))
+            }
             onBlur={() => setReasonTouched(true)}
             required
             error={reasonTouched && !cancelReason.trim()}
-            helperText={reasonTouched && !cancelReason.trim() ? "Reason is required" : `${cancelReason.length}/${REASON_MAX}`}
-            FormHelperTextProps={{ sx: { textAlign: reasonTouched && !cancelReason.trim() ? "left" : "right" } }}
+            helperText={
+              reasonTouched && !cancelReason.trim()
+                ? "Reason is required"
+                : `${cancelReason.length}/${REASON_MAX}`
+            }
+            FormHelperTextProps={{
+              sx: {
+                textAlign:
+                  reasonTouched && !cancelReason.trim() ? "left" : "right",
+              },
+            }}
           />
         </DialogContent>
         <DialogActions sx={{ px: 3, pb: 2 }}>
           <Button onClick={closeCancel} disabled={cancelLoading}>
             Keep PO
           </Button>
-          <LoadingButton onClick={handleSubmitCancel} loading={cancelLoading} variant="contained" color="error" disabled={!cancelReason.trim()}>
+          <LoadingButton
+            onClick={handleSubmitCancel}
+            loading={cancelLoading}
+            variant="contained"
+            color="error"
+            disabled={!cancelReason.trim()}
+          >
             Cancel PO
           </LoadingButton>
         </DialogActions>
