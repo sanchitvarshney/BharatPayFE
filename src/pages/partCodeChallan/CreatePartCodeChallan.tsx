@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import cloneDeep from "lodash/cloneDeep";
 import { Card, CardContent } from "@/components/ui/card";
 import { useForm, SubmitHandler, Controller } from "react-hook-form";
 import MaterialInvardUploadDocumentDrawer from "@/components/Drawers/wearhouse/MaterialInvardUploadDocumentDrawer";
@@ -185,12 +186,18 @@ const CreatePartCodeChallan: React.FC = () => {
   const handleNext = () => setActiveStep((prev) => prev + 1);
 
   const handleBack = () => {
+    setActiveStep((prev) => Math.max(prev - 1, 0));
     if (formData) {
-      Object.entries(formData).forEach(([key, value]) => {
-        setValue(key as any, value);
+
+      const data = cloneDeep(formData);
+      Object.entries(data).forEach(([key, value]) => {
+        try {
+          setValue(key as any, value as any);
+        } catch (err) {
+          console.error(`Failed to restore field "${key}"`, err);
+        }
       });
     }
-    setActiveStep((prev) => prev - 1);
   };
 
   // ── Fetch auto-generated challan number on mount (create mode only) ──
@@ -335,7 +342,8 @@ const CreatePartCodeChallan: React.FC = () => {
     setGstType(derivedGstType);
 
     try {
-      dispatch(setFormData(data as any));
+    
+      dispatch(setFormData(cloneDeep(data) as any));
       setActiveStep(1);
     } catch (error) {
       console.error("Error submitting form:", error);

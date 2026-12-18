@@ -1,11 +1,11 @@
-import React, { useCallback, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import * as XLSX from "xlsx";
 import dayjs, { Dayjs } from "dayjs";
 import { ColDef, ICellRendererParams } from "@ag-grid-community/core";
 import { AgGridReact } from "@ag-grid-community/react";
 import LoadingButton from "@mui/lab/LoadingButton";
 import {
+  Autocomplete,
   Button,
   Chip,
   CircularProgress,
@@ -19,14 +19,11 @@ import {
   Typography,
 } from "@mui/material";
 import SearchIcon from "@mui/icons-material/Search";
-import RefreshIcon from "@mui/icons-material/Refresh";
-import CloseIcon from "@mui/icons-material/Close";
 import TaskAltIcon from "@mui/icons-material/TaskAlt";
 import FilterListIcon from "@mui/icons-material/FilterList";
 import KeyboardDoubleArrowLeftIcon from "@mui/icons-material/KeyboardDoubleArrowLeft";
 import DateRangeIcon from "@mui/icons-material/DateRange";
 import TagIcon from "@mui/icons-material/Tag";
-import FileDownloadOutlinedIcon from "@mui/icons-material/FileDownloadOutlined";
 import PictureAsPdfOutlinedIcon from "@mui/icons-material/PictureAsPdfOutlined";
 import { OverlayNoRowsTemplate } from "@/components/reusable/OverlayNoRowsTemplate";
 import { StatusChipCellRenderer } from "@/components/reusable/StatusChip";
@@ -37,10 +34,20 @@ import { useAppDispatch, useAppSelector } from "@/hooks/useReduxHook";
 import { getListofCompletedPo, poPrint, setDateRange } from "@/features/procurement/poSlices";
 import { showToast } from "@/utils/toasterContext";
 import { rangePresets } from "@/utils/rangePresets";
+import axiosInstance from "@/api/axiosInstance";
+import useDebounce from "@/hooks/useDebounce";
 import { leftAlignedColumn, rightAlignedColumn } from "@/utils/agGridAlignUtils";
 
 type SearchMode = "datewise" | "powise";
-type Query = { wise: SearchMode; data: string; label: string };
+type PoStatus = "ALL" | "PENDING" | "COMPLETED" | "SHORT_CLOSED";
+type Query = { wise: SearchMode; data: string; label: string; status?: PoStatus };
+
+const STATUS_OPTIONS: { value: PoStatus; label: string }[] = [
+  { value: "ALL", label: "All" },
+  { value: "PENDING", label: "Pending" },
+  { value: "COMPLETED", label: "Completed" },
+  { value: "SHORT_CLOSED", label: "Short Closed" },
+];
 
 const DEFAULT_PAGE_SIZE = 20;
 
@@ -49,10 +56,12 @@ const EMPTY_STATE_HTML = `<div style="display:flex;flex-direction:column;align-i
   <span style="font-size:13px">Pick a date range or enter a PO number, then press Search.</span>
 </div>`;
 
-const ALL_STATUS = "ALL";
-const DEFAULT_STATUS = "PENDING";
-const statusKey = (v: unknown) => String(v ?? "").trim().toUpperCase();
-const statusLabel = (key: string) => key.toLowerCase().replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+const PO_PREFIX = "MSC/PO/26-27/";
+const SUGGESTION_DEBOUNCE_MS = 500;
+
+// The suggestions API may return plain strings or objects; normalise to PO numbers
+const toPoNumber = (item: any): string =>
+  typeof item === "string" ? item : String(item?.po_transaction_code ?? item?.po_number ?? item?.text ?? item?.label ?? item?.value ?? item?.id ?? "");
 
 const num = (v: unknown) => {
   const n = Number(v);
@@ -66,44 +75,68 @@ const CompletedPO: React.FC = () => {
 
   const [collapsed, setCollapsed] = useState(false);
   const [mode, setMode] = useState<SearchMode>("datewise");
-  const [po, setPo] = useState("");
+  const [po, setPo] = useState(PO_PREFIX);
+  const [poOptions, setPoOptions] = useState<string[]>([]);
+  const [poLoading, setPoLoading] = useState(false);
+  const selectedPoRef = useRef<string | null>(null);
   const [date, setDate] = useState<{ from: Dayjs | null; to: Dayjs | null }>({ from: null, to: null });
+  const [status, setStatus] = useState<PoStatus>("ALL");
   const [query, setQuery] = useState<Query | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
-  const [statusFilter, setStatusFilter] = useState<string>(DEFAULT_STATUS);
   const [printingId, setPrintingId] = useState<string | null>(null);
 
-  // Ignore results left in the store from an earlier visit until this page runs its own search
   const rows: any[] = useMemo(() => (query && Array.isArray(completedPoData?.data) ? completedPoData.data : []), [completedPoData, query]);
   const pagination = completedPoData?.pagination;
-  const totalRecords: number = pagination?.total ?? rows.length;
+  // The server's pagination block is the source of truth (it may not honour the requested limit)
+  const serverPage = Number(pagination?.page) || currentPage;
+  const serverLimit = Number(pagination?.limit) || pageSize;
+  const totalRecords: number = Number(pagination?.total) || rows.length;
+  const totalPages: number = Math.max(1, Number(pagination?.total_pages) || Math.ceil(totalRecords / serverLimit));
 
-  // Status counts for the rows on this page; Pending is always offered as it is the default
-  const statusOptions = useMemo(() => {
-    const counts = new Map<string, number>([[DEFAULT_STATUS, 0]]);
-    rows.forEach((r) => {
-      const k = statusKey(r?.po_status);
-      if (k) counts.set(k, (counts.get(k) ?? 0) + 1);
-    });
-    return Array.from(counts, ([key, count]) => ({ key, count }));
-  }, [rows]);
+  // Fetch PO suggestions only after the user stops typing for SUGGESTION_DEBOUNCE_MS
+  const debouncedPo = useDebounce(po.trim(), SUGGESTION_DEBOUNCE_MS);
+  useEffect(() => {
+    if (mode !== "powise") return;
+    const search = debouncedPo;
+    // Nothing typed after the prefix, or the value was just picked from the list → no call
+    if (!search || search === PO_PREFIX || search === selectedPoRef.current) {
+      setPoOptions([]);
+      setPoLoading(false);
+      return;
+    }
+    let cancelled = false;
+    setPoLoading(true);
+    axiosInstance
+      .get("/po/po-suggestions", { params: { search } })
+      .then((res) => {
+        const list = Array.isArray(res.data?.data) ? res.data.data : Array.isArray(res.data) ? res.data : [];
+        if (!cancelled) setPoOptions(Array.from(new Set<string>(list.map(toPoNumber).filter(Boolean))));
+      })
+      .catch(() => {
+        if (!cancelled) setPoOptions([]);
+      })
+      .finally(() => {
+        if (!cancelled) setPoLoading(false);
+      });
+    // Ignore a slower, older response once a newer search has started
+    return () => {
+      cancelled = true;
+    };
+  }, [debouncedPo, mode]);
 
-  const visibleRows = useMemo(() => (statusFilter === ALL_STATUS ? rows : rows.filter((r) => statusKey(r?.po_status) === statusFilter)), [rows, statusFilter]);
-
-  // Every fetch goes through here so paging/refresh always reuse the last submitted query
   const fetchList = useCallback(
     (q: Query, page: number, limit: number) => {
-      dispatch(getListofCompletedPo({ wise: q.wise, data: q.data, page, limit }));
+      dispatch(getListofCompletedPo({ wise: q.wise, data: q.data, status: q.status, page, limit }));
     },
     [dispatch]
   );
 
-  const handleSearch = () => {
+  const handleSearch = (poOverride?: string) => {
     let q: Query;
     if (mode === "powise") {
-      const value = po.trim();
-      if (!value) {
+      const value = (poOverride ?? po).trim();
+      if (!value || value === PO_PREFIX) {
         showToast("Please enter a PO number", "error");
         return;
       }
@@ -115,7 +148,13 @@ const CompletedPO: React.FC = () => {
       }
       const from = dayjs(date.from).format("DD-MM-YYYY");
       const to = dayjs(date.to).format("DD-MM-YYYY");
-      q = { wise: "datewise", data: `${from}-${to}`, label: `${dayjs(date.from).format("DD MMM YYYY")} – ${dayjs(date.to).format("DD MMM YYYY")}` };
+      const statusText = STATUS_OPTIONS.find((o) => o.value === status)?.label ?? "All";
+      q = {
+        wise: "datewise",
+        data: `${from}-${to}`,
+        status,
+        label: `${dayjs(date.from).format("DD MMM YYYY")} – ${dayjs(date.to).format("DD MMM YYYY")} · ${statusText}`,
+      };
       dispatch(setDateRange(q.data as any));
     }
     setQuery(q);
@@ -124,8 +163,10 @@ const CompletedPO: React.FC = () => {
   };
 
   const handleReset = () => {
-    setPo("");
+    setPo(PO_PREFIX);
+    setPoOptions([]);
     setDate({ from: null, to: null });
+    setStatus("ALL");
   };
 
   const handlePageChange = (page: number) => {
@@ -138,10 +179,6 @@ const CompletedPO: React.FC = () => {
     setPageSize(size);
     setCurrentPage(1);
     if (query) fetchList(query, 1, size);
-  };
-
-  const handleRefresh = () => {
-    if (query) fetchList(query, currentPage, pageSize);
   };
 
   const handleDownloadPdf = useCallback(
@@ -162,7 +199,7 @@ const CompletedPO: React.FC = () => {
     () => [
       {
         headerName: "#",
-        valueGetter: (p: any) => (currentPage - 1) * pageSize + (p.node?.rowIndex ?? 0) + 1,
+        valueGetter: (p: any) => (serverPage - 1) * serverLimit + (p.node?.rowIndex ?? 0) + 1,
         width: 70,
         maxWidth: 70,
         sortable: false,
@@ -228,30 +265,14 @@ const CompletedPO: React.FC = () => {
         },
       },
     ],
-    [currentPage, pageSize, printingId, handleDownloadPdf]
+    [serverPage, serverLimit, printingId, handleDownloadPdf]
   );
-
-  // Exports exactly what the grid shows: the current page, narrowed by the status filter
-  const handleExportExcel = () => {
-    if (!visibleRows.length) {
-      showToast("No data to export", "error");
-      return;
-    }
-    const exportCols = columnDefs.filter((col) => col.field);
-    const data = visibleRows.map((row) => Object.fromEntries(exportCols.map((col) => [col.headerName, row?.[col.field as string] ?? ""])));
-    const worksheet = XLSX.utils.json_to_sheet(data);
-    worksheet["!cols"] = exportCols.map((col) => ({ wch: Math.max(String(col.headerName).length + 2, 14) }));
-    const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(workbook, worksheet, "Completed PO");
-    const statusPart = statusFilter === ALL_STATUS ? "all" : statusFilter.toLowerCase().replace(/\s+/g, "_");
-    XLSX.writeFile(workbook, `completed_po_${statusPart}_${dayjs().format("DD-MM-YYYY")}.xlsx`);
-  };
 
   const defaultColDef = useMemo<ColDef>(() => ({ filter: false, sortable: true, suppressHeaderMenuButton: true }), []);
 
  
 
-  const canSearch = mode === "powise" ? Boolean(po.trim()) : Boolean(date.from && date.to);
+  const canSearch = mode === "powise" ? Boolean(po.trim()) && po.trim() !== PO_PREFIX : Boolean(date.from && date.to);
 
   return (
     <div className="flex bg-white h-[calc(100vh-100px)] overflow-hidden">
@@ -315,29 +336,58 @@ const CompletedPO: React.FC = () => {
               <Typography fontSize={12} className="text-slate-400">
                 Use the presets in the picker for quick ranges.
               </Typography>
+              <TextField select size="small" label="Status" value={status} onChange={(e) => setStatus(e.target.value as PoStatus)} sx={{ mt: 1.5 }}>
+                {STATUS_OPTIONS.map((o) => (
+                  <MenuItem key={o.value} value={o.value}>
+                    {o.label}
+                  </MenuItem>
+                ))}
+              </TextField>
             </div>
           ) : (
-            <TextField
-              label="PO Number"
-              placeholder="e.g. PO/25-26/0001"
-              value={po}
-              autoFocus
-              onChange={(e) => setPo(e.target.value)}
-              helperText="Press Enter to search"
-              InputProps={{
-                startAdornment: (
-                  <InputAdornment position="start">
-                    <TagIcon fontSize="small" />
-                  </InputAdornment>
-                ),
-                endAdornment: po ? (
-                  <InputAdornment position="end">
-                    <IconButton size="small" aria-label="Clear PO number" onClick={() => setPo("")}>
-                      <CloseIcon fontSize="small" />
-                    </IconButton>
-                  </InputAdornment>
-                ) : undefined,
+            <Autocomplete
+              freeSolo
+              options={poOptions}
+              filterOptions={(x) => x}
+              loading={poLoading}
+              inputValue={po}
+              onInputChange={(_, value, reason) => {
+                if (reason === "reset") return;
+                selectedPoRef.current = null;
+                setPo(reason === "clear" ? PO_PREFIX : value);
               }}
+              onChange={(_, value, reason) => {
+                // Typed text + Enter is handled by the form submit; only search here when a suggestion is picked
+                if (reason === "selectOption" && typeof value === "string" && value.trim()) {
+                  selectedPoRef.current = value.trim();
+                  setPo(value);
+                  handleSearch(value);
+                }
+              }}
+              noOptionsText={po.trim() === PO_PREFIX ? "Type a PO number" : "No matching PO"}
+              renderInput={(params) => (
+                <TextField
+                  {...params}
+                  label="PO Number"
+                  placeholder={`e.g. ${PO_PREFIX}0029`}
+                  autoFocus
+                  helperText="Type a number (e.g. 029) or full PO number"
+                  InputProps={{
+                    ...params.InputProps,
+                    startAdornment: (
+                      <InputAdornment position="start">
+                        <TagIcon fontSize="small" />
+                      </InputAdornment>
+                    ),
+                    endAdornment: (
+                      <>
+                        {poLoading ? <CircularProgress color="inherit" size={16} /> : null}
+                        {params.InputProps.endAdornment}
+                      </>
+                    ),
+                  }}
+                />
+              )}
             />
           )}
 
@@ -349,7 +399,7 @@ const CompletedPO: React.FC = () => {
           <Button variant="text" onClick={handleReset} disabled={loading || !canSearch}>
             Reset
           </Button>
-          <LoadingButton variant="contained" loading={loading} loadingPosition="start" startIcon={<SearchIcon fontSize="small" />} onClick={handleSearch}>
+          <LoadingButton variant="contained" loading={loading} loadingPosition="start" startIcon={<SearchIcon fontSize="small" />} onClick={() => handleSearch()}>
             Search
           </LoadingButton>
         </div>
@@ -373,7 +423,7 @@ const CompletedPO: React.FC = () => {
                 </Typography>
                 {query && (
                   <Typography fontSize={12} className="text-slate-500">
-                    {statusFilter === ALL_STATUS ? `${totalRecords.toLocaleString()} records` : `${visibleRows.length} of ${rows.length} on this page`}
+                    {`${totalRecords.toLocaleString()} records`}
                   </Typography>
                 )}
               </div>
@@ -387,33 +437,6 @@ const CompletedPO: React.FC = () => {
             </div>
           </div>
 
-          <div className="flex items-center gap-[8px]">
-            <TextField
-              select
-              size="small"
-              label="Status"
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              sx={{ width: 200, background: "white" }}
-            >
-              <MenuItem value={ALL_STATUS}>All ({rows.length})</MenuItem>
-              {statusOptions.map((o) => (
-                <MenuItem key={o.key} value={o.key}>
-                  {statusLabel(o.key)} ({o.count})
-                </MenuItem>
-              ))}
-            </TextField>
-            <Tooltip title="Refresh">
-              <span>
-                <IconButton onClick={handleRefresh} disabled={!query || loading}>
-                  <RefreshIcon />
-                </IconButton>
-              </span>
-            </Tooltip>
-            <Button variant="outlined" size="small" startIcon={<FileDownloadOutlinedIcon fontSize="small" />} disabled={!visibleRows.length || loading} onClick={handleExportExcel}>
-              Export Excel
-            </Button>
-          </div>
         </div>
 
         <div className="ag-theme-quartz flex-1 min-h-0">
@@ -423,7 +446,7 @@ const CompletedPO: React.FC = () => {
             loading={loading}
             overlayNoRowsTemplate={query ? OverlayNoRowsTemplate : EMPTY_STATE_HTML}
             suppressCellFocus={true}
-            rowData={visibleRows}
+            rowData={rows}
             columnDefs={columnDefs}
             defaultColDef={defaultColDef}
             tooltipShowDelay={300}
@@ -431,14 +454,14 @@ const CompletedPO: React.FC = () => {
           />
         </div>
 
-        {query && pagination && (
+        {query && rows.length > 0 && (
           <div className="shrink-0 border-t border-neutral-200">
             <CustomPagination
-              currentPage={currentPage}
-              totalPages={pagination?.total_pages}
-              totalRecords={pagination?.total}
+              currentPage={serverPage}
+              totalPages={totalPages}
+              totalRecords={totalRecords}
               onPageChange={handlePageChange}
-              pageSize={pageSize}
+              pageSize={serverLimit}
               onPageSizeChange={handlePageSizeChange}
             />
           </div>

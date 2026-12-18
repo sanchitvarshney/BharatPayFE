@@ -114,13 +114,16 @@ const SelectLocationAcordingModule: React.FC<Props> = ({
           }}
         />
       )}
-      renderOption={(props, option) => (
-        <li {...props}>
-          <div>
-            <p className="text-[13px]">{`${option.name ?? option.text}`}</p>
-          </div>
-        </li>
-      )}
+      renderOption={(props, option) => {
+        const { key, ...optionProps } = props as typeof props & { key: React.Key };
+        return (
+          <li key={key} {...optionProps}>
+            <div>
+              <p className="text-[13px]">{`${option.name ?? option.text}`}</p>
+            </div>
+          </li>
+        );
+      }}
       sx={{ width }}
     />
   );

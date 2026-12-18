@@ -1,6 +1,6 @@
 import { Input, Spin } from "antd";
-import React, { useEffect, useState } from "react";
-import { useAppDispatch, useAppSelector } from "@/hooks/useReduxHook";
+import React, { useEffect } from "react";
+import { useAppDispatch } from "@/hooks/useReduxHook";
 import AntCompSelect from "@/components/reusable/antSelecters/AntCompSelect";
 import { getPOComponentChallanDetail } from "@/features/procurement/poSlices";
 import { getAvailbleQty } from "@/features/production/MaterialRequestWithoutBom/MRRequestWithoutBomSlice";
@@ -43,21 +43,13 @@ const getRowLocationCode = (
   return "";
 };
 
-const findMatchingStockItem = (
-  availbleQtyData: { Stock: number; location: string; item: string }[] | null | undefined,
-  itemCode: string,
-  locationCode: string
-) => {
-  if (!availbleQtyData || !itemCode || !locationCode) return null;
-  return (
-    availbleQtyData.find((item) => item.location === locationCode && item.item === itemCode) ?? null
-  );
+const toStockNumber = (stock: unknown): number | null => {
+  if (stock === null || stock === undefined || stock === "") return null;
+  const n = Number(stock);
+  return Number.isFinite(n) ? n : null;
 };
 
-/**
- * Recomputes CGST, SGST, IGST, Taxable Amount and Total Amount
- * directly on the data object and returns void.
- */
+
 const recomputeGstValues = (data: any, gstType: string, forceZeroGst = false) => {
   const qty = Number(data.qty) || 0;
   const rate = Number(data.rate) || 0;
@@ -94,28 +86,16 @@ const PartCodeChallanCellRenderer: React.FC<PartCodeChallanCellRendererProps> = 
 }) => {
   const { value, colDef, data, api, column } = props;
   const dispatch = useAppDispatch();
-  const { availbleQtyData } = useAppSelector((state) => state.materialRequestWithoutBom);
-  const [stockDisplay, setStockDisplay] = useState("--");
   const isStockLoading = Boolean(data?._stockLoading);
+  const stockNumber = toStockNumber(data?.stock);
+  const stockDisplay = stockNumber != null ? String(stockNumber) : "--";
 
   useEffect(() => {
     customFunction();
   }, [value]);
 
-  useEffect(() => {
-    const itemCode = data?.partComponent?.value ?? "";
-    const locationCode = getRowLocationCode(data?.pickLocation, pickLocation);
-    const matchingItem = findMatchingStockItem(availbleQtyData, itemCode, locationCode);
-    setStockDisplay(matchingItem != null ? String(matchingItem.Stock) : "--");
-    api.refreshCells({
-      rowNodes: [props.node],
-      columns: ["stock", "qty"],
-    });
-  }, [availbleQtyData, data?.partComponent?.value, data?.pickLocation?.value, pickLocation, props.node, api]);
-
   const updateAndRefresh = (field: string, newValue: unknown) => {
     data[field] = newValue;
-    // Recompute GST after any relevant field changes
     if (["qty", "rate", "gstRate"].includes(field)) {
       recomputeGstValues(data, gstType, forceZeroGst);
     }
@@ -129,37 +109,64 @@ const PartCodeChallanCellRenderer: React.FC<PartCodeChallanCellRendererProps> = 
   const refreshStockState = () => {
     api.refreshCells({
       rowNodes: [props.node],
-      columns: ["pickLocation", "stock", "qty"],
+      columns: ["pickLocation", "stock", "qty", "taxableAmount", "cgst", "sgst", "igst", "totalAmount"],
+      force: true,
     });
   };
 
+ 
   const fetchAvailableQty = (
     itemCode: string,
     location: { label?: string; value?: string } | string | null | undefined
   ) => {
-    if (!itemCode || !location) return Promise.resolve();
-    data._stockLoading = true;
-    refreshStockState();
-    return dispatch(
-      getAvailbleQty({
-        type: "RM",
-        itemCode,
-        location,
-      })
-    ).finally(() => {
+    const locationCode = typeof location === "string" ? location : location?.value ?? "";
+    const reqId = (Number(data._stockReqId) || 0) + 1;
+    data._stockReqId = reqId;
+    data.stock = null; // clear old location's stock immediately
+
+    if (!itemCode || !locationCode) {
       data._stockLoading = false;
       refreshStockState();
-    });
+      return Promise.resolve();
+    }
+
+    data._stockLoading = true;
+    refreshStockState();
+
+    return dispatch(getAvailbleQty({ type: "RM", itemCode, location: locationCode }))
+      .then((action: any) => {
+        if (data._stockReqId !== reqId) return; 
+        const body = action?.payload?.data;
+        const stock = body?.success ? toStockNumber(body?.data?.Stock) : null;
+        data.stock = stock;
+        if (!body?.success && body?.message) {
+          showToast(body.message, "error");
+        }
+        if (stock != null && Number(data.qty) > stock) {
+          data.qty = String(stock);
+          recomputeGstValues(data, gstType, forceZeroGst);
+          showToast(`Qty adjusted to available stock (${stock})`, "error");
+        }
+      })
+      .finally(() => {
+        if (data._stockReqId !== reqId) return;
+        data._stockLoading = false;
+        refreshStockState();
+        customFunction();
+      });
   };
 
-  const getStockForRow = (): number | null => {
+  useEffect(() => {
+    if (colDef.field !== "stock") return;
+    if (data?._stockReqId || data?._stockLoading) return;
     const itemCode = data?.partComponent?.value ?? "";
     const locationCode = getRowLocationCode(data?.pickLocation, pickLocation);
-    const matchingItem = findMatchingStockItem(availbleQtyData, itemCode, locationCode);
-    if (matchingItem == null) return null;
-    const stock = Number(matchingItem.Stock);
-    return Number.isFinite(stock) ? stock : null;
-  };
+    if (itemCode && locationCode && data?.stock == null) {
+      void fetchAvailableQty(itemCode, locationCode);
+    }
+  }, []);
+
+  const getStockForRow = (): number | null => toStockNumber(data?.stock);
 
   const isDuplicatePartComponent = (partCode: string) => {
     let isDuplicate = false;
@@ -226,15 +233,11 @@ const PartCodeChallanCellRenderer: React.FC<PartCodeChallanCellRendererProps> = 
                   });
                   customFunction();
                 });
-                if (data?.pickLocation) {
-                  fetchAvailableQty(selectedValue.value, data.pickLocation);
-                } else if (pickLocation) {
-                  fetchAvailableQty(
-                    selectedValue.value,
-                    pickLocation.code ?? pickLocation.sku ?? ""
-                  );
-                }
               }
+              void fetchAvailableQty(
+                selectedValue?.value ?? "",
+                getRowLocationCode(data?.pickLocation, pickLocation)
+              );
               data[colDef.field] = selectedValue;
               api.refreshCells({
                 rowNodes: [props.node],
@@ -265,7 +268,10 @@ const PartCodeChallanCellRenderer: React.FC<PartCodeChallanCellRendererProps> = 
                 columns: [column, ...COLUMNS_TO_REFRESH],
               });
               customFunction();
-              void fetchAvailableQty(data?.partComponent?.value || "", value);
+              void fetchAvailableQty(
+                data?.partComponent?.value || "",
+                getRowLocationCode(value, pickLocation)
+              );
             }}
             value={value ? {
               ...value,

@@ -10,10 +10,7 @@ import {
   getVendorAsync,
   getVendorBranchAsync,
 } from "@/features/wearhouse/Divicemin/devaiceMinSlice";
-import {
-  resetDocumentFile,
-  resetFormData,
-} from "@/features/wearhouse/Rawmin/RawMinSlice";
+import { resetDocumentFile } from "@/features/wearhouse/Rawmin/RawMinSlice";
 import { getPertCodesync } from "@/features/production/MaterialRequestWithoutBom/MRRequestWithoutBomSlice";
 import { getCurrency } from "@/features/common/commonSlice";
 import {
@@ -119,6 +116,20 @@ interface VendorFormData {
   text: string;
 }
 
+// Redux freezes whatever is stored in it. Copy form values on the way in and out so
+// react-hook-form never ends up holding a frozen object (that is what broke "Back").
+const cloneFormValues = (value: any): any => {
+  if (dayjs.isDayjs(value)) return dayjs(value);
+  if (Array.isArray(value)) return value.map(cloneFormValues);
+  if (value && typeof value === "object") {
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, cloneFormValues(v)]));
+  }
+  return value;
+};
+
+const isRupee = (c: { text?: string; id?: string } | undefined) =>
+  !!c && (c.text?.trim() === "₹" || /^(inr|rupee)/i.test(c.text?.trim() || "") || /^inr$/i.test(String(c.id || "")));
+
 interface FormData {
   currency: { value: string; label: string };
   invoice: string;
@@ -178,6 +189,7 @@ const CreatePO: React.FC = () => {
     control,
     reset,
     setValue,
+    getValues,
     watch,
     formState: { errors },
   } = useForm<FormData>({
@@ -201,8 +213,8 @@ const CreatePO: React.FC = () => {
   const handleBack = () => {
     // Set form values from Redux state before going back
     if (formData) {
-      Object.entries(formData).forEach(([key, value]) => {
-        setValue(key as any, value);
+      Object.entries(cloneFormValues(formData)).forEach(([key, value]) => {
+        setValue(key as any, value as any);
       });
     }
     setActiveStep((prevStep) => prevStep - 1);
@@ -267,6 +279,8 @@ const CreatePO: React.FC = () => {
     return hasErrors;
   };
 
+  const resetFormData = () => setFormData(null as any);
+
   const resetall = () => {
     setRowData([]);
     setTotal({ cgst: 0, sgst: 0, igst: 0, taxableValue: 0 });
@@ -295,7 +309,7 @@ const CreatePO: React.FC = () => {
     }
 
     try {
-      dispatch(setFormData(data as any));
+      dispatch(setFormData(cloneFormValues(data)));
       setActiveStep(1); // Directly set the step instead of using handleNext
     } catch (error) {
       console.error("Error submitting form:", error);
@@ -447,6 +461,15 @@ const CreatePO: React.FC = () => {
     dispatch(getShippingAddress());
   }, []);
 
+  // New PO: default the currency to Rupee (₹) and its exchange rate to 1
+  useEffect(() => {
+    if (isEdit || !currencyData?.length || getValues("currency")?.value) return;
+    const rupee = currencyData.find((c: any) => isRupee(c));
+    if (!rupee) return;
+    setValue("currency", { value: rupee.id, label: rupee.text });
+    if (!getValues("exchange")) setValue("exchange", 1 as any);
+  }, [currencyData, isEdit]);
+
   const handleBillAddressChange = (value: any) => {
     if (value) {
       setValue("billaddressid", value.code);
@@ -471,8 +494,6 @@ const CreatePO: React.FC = () => {
       setValue("shipaddress.pin", value.pin);
     }
   };
-  const billLabel = watch("billaddress.label");
-  const shipLabel = watch("shipaddress.label");
   useEffect(() => {
     if (isEdit) {
       dispatch(getPODetail({ id: id })).then((response: any) => {
@@ -739,7 +760,7 @@ const CreatePO: React.FC = () => {
                         }}
                       >
                         {VendorBranchData?.map((item) => (
-                          <MenuItem value={item.id}>{item.text}</MenuItem>
+                          <MenuItem key={item.id} value={item.id}>{item.text}</MenuItem>
                         ))}
                       </Select>
                       {errors.vendorbranch && (
@@ -815,10 +836,11 @@ const CreatePO: React.FC = () => {
                   render={({ field }) => (
                     <Autocomplete
                       value={
-                        dispatchFromDetails?.find(
+                        (dispatchFromDetails || []).find(
                           (address: any) => address.code === field.value
                         ) || null
                       }
+                      isOptionEqualToValue={(option: any, val: any) => option.code === val?.code}
                       onChange={(_, newValue) =>
                         handleBillAddressChange(newValue)
                       }
@@ -828,9 +850,9 @@ const CreatePO: React.FC = () => {
                       renderInput={(params) => (
                         <TextField
                           {...params}
-                          label={(billLabel || "Bill Address") as any}
-                          error={!!errors.billaddress}
-                          helperText={errors.billaddress?.message}
+                          label="Bill Address"
+                          error={!!errors.billaddressid}
+                          helperText={errors.billaddressid?.message}
                           variant="filled"
                         />
                       )}
@@ -959,10 +981,11 @@ const CreatePO: React.FC = () => {
                     <Autocomplete
                       // value={field.value}
                       value={
-                        shippingAddress?.find(
+                        (shippingAddress || []).find(
                           (address: any) => address.code === field.value
                         ) || null
                       }
+                      isOptionEqualToValue={(option: any, val: any) => option.code === val?.code}
                       onChange={(_, newValue) =>
                         handleShipAddressChange(newValue)
                       }
@@ -972,9 +995,9 @@ const CreatePO: React.FC = () => {
                       renderInput={(params) => (
                         <TextField
                           {...params}
-                          label={(shipLabel || "Ship Address") as any}
-                          error={!!errors.shipaddress}
-                          helperText={errors.shipaddress?.message}
+                          label="Ship Address"
+                          error={!!errors.shipaddressid}
+                          helperText={errors.shipaddressid?.message}
                           variant="filled"
                         />
                       )}
@@ -1102,19 +1125,20 @@ const CreatePO: React.FC = () => {
                       // value={
                       //   currencyData?.find(
                       //     (address: any) => address.code === field.value
-                      value={field.value as any}
-                      onChange={(_, newValue) => field.onChange(newValue)}
+                      value={(field.value as any) || null}
+                      onChange={(_, newValue) => {
+                        field.onChange(newValue);
+                        // Rupee needs no conversion
+                        if (newValue && isRupee({ text: newValue.label, id: newValue.value })) setValue("exchange", 1 as any);
+                      }}
+                      isOptionEqualToValue={(option: any, val: any) => option.value === val?.value}
                       disablePortal
                       id="combo-box-demo"
                       options={transformSkuCode(currencyData) || []}
                       renderInput={(params) => (
                         <TextField
                           {...params}
-                          label={
-                            isEdit && isNext
-                              ? watch("currency")?.label
-                              : "Currency"
-                          }
+                          label="Currency"
                           error={!!errors.currency}
                           helperText={errors.currency?.message}
                           variant="filled"
@@ -1152,6 +1176,7 @@ const CreatePO: React.FC = () => {
                     <LocalizationProvider dateAdapter={AdapterDayjs}>
                       <DatePicker
                         format="DD-MM-YYYY"
+                        disablePast
                         slots={{
                           textField: TextField,
                         }}
@@ -1174,7 +1199,7 @@ const CreatePO: React.FC = () => {
                             dispatch(
                               setFormData({
                                 ...formData,
-                                duedate: newValue,
+                                duedate: dayjs(newValue),
                               })
                             );
                           }
@@ -1357,11 +1382,11 @@ const CreatePO: React.FC = () => {
                 </LoadingButton>
 
                 <LoadingButton
-                  type="submit"
+                  type="button"
                   variant="contained"
                   endIcon={<Icons.next />}
                   onClick={() => {
-                    onSubmit(watch());
+                    onSubmit(getValues());
                     setIsNext(false);
                   }}
                 >
@@ -1372,6 +1397,7 @@ const CreatePO: React.FC = () => {
             {activeStep === 1 && (
               <>
                 <LoadingButton
+                  type="button"
                   disabled={loading}
                   sx={{ background: "white", color: "red" }}
                   variant="contained"
