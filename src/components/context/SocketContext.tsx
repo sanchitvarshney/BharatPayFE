@@ -129,6 +129,13 @@ export const SocketProvider: React.FC<Props> = ({ children }) => {
 
     socketService.emit("reconciliation", payload);
   };
+  const emitAwbReconciliationReport = (payload: {
+    type: "DATE";
+    fromDate: string;
+    toDate: string;
+  }) => {
+    socketService.emit("awbReconciliation", payload);
+  };
   const emitDownloadBillingSummaryReport = (payload: any) => {
     socketService.emit("downloadBillingReport", payload);
   };
@@ -270,6 +277,7 @@ export const SocketProvider: React.FC<Props> = ({ children }) => {
         emitDownloadBillingReport,
         emitDownloadBillingReportSound,
         emitDownloadR27ReportSound,
+        emitAwbReconciliationReport,
         emitDownloadBillingSummaryReport,
         emitDownloadSwipeBillingReport,
         emitFqcDeviceImageDownload,

@@ -29,14 +29,10 @@ export type InsertComponentPercentageResponse = {
   message: string;
 };
 
-export type ComponentPercentageReportSkuItem = {
-  sku: string;
-  qty: number;
-};
-
 export type ComponentPercentageReportPayload = {
+  totalDevice: number;
   deviceType: ComponentPercentageDeviceType;
-  skuData: ComponentPercentageReportSkuItem[];
+  sku: string;
 };
 
 export type ComponentPercentageReportHeaderType = "number" | "string" | "percent" | "badge" | "datetime";
@@ -67,6 +63,35 @@ export type ComponentPercentageReportResponse = {
   message?: string;
   headers: ComponentPercentageReportHeader[];
   data: ComponentPercentageReportItem[];
+};
+
+export type SkuBomReportPayload = { sku: string; qty: number }[];
+
+export type SkuBomReportHeader = {
+  headerName: string;
+  field: string;
+};
+
+export type SkuBomReportItem = {
+  sr_no?: number;
+  part_code?: string;
+  component?: ComponentPercentageReportRefCell | string;
+  uom?: string;
+  sku_wise?: Record<string, number | null>;
+  total_required?: number;
+  available_stock?: number;
+  pending_order_qty?: number;
+  need_to_purchase?: number;
+  status?: string;
+  [key: string]: unknown;
+};
+
+export type SkuBomReportResponse = {
+  success: boolean;
+  message?: string;
+  skus?: string[];
+  headers: SkuBomReportHeader[];
+  data: SkuBomReportItem[];
 };
 
 export type PoHistoryFilterType = "component" | "vendor" | "both";
@@ -173,4 +198,7 @@ export type ComponentPercentageState = {
   fetchLoading: boolean;
   insertLoading: boolean;
   reportLoading: boolean;
+  skuBomData: SkuBomReportItem[] | null;
+  skuBomHeaders: SkuBomReportHeader[] | null;
+  skuBomLoading: boolean;
 };
