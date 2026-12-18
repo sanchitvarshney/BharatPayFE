@@ -38,10 +38,20 @@ class SocketService implements ISocketService {
       console.error("Socket connection error:", error);
       this.isLoading = false; 
     });
-    this.socket.on("error_msg",(error_msg)=>{
-      console.log(error_msg)
-      showToast(error_msg,"error")
-    })
+    // The server also sends confirmations (e.g. "Request Sent Successfully") on this event,
+    // so pick the toast colour from the payload instead of always showing an error.
+    this.socket.on("error_msg", (payload: unknown) => {
+      const isObject = !!payload && typeof payload === "object";
+      const obj = (isObject ? payload : {}) as Record<string, unknown>;
+      const message = String(
+        isObject ? obj.message ?? obj.msg ?? JSON.stringify(payload) : payload ?? "",
+      );
+      const isSuccess =
+        typeof obj.success === "boolean"
+          ? obj.success
+          : /\bsuccess(ful(ly)?)?\b/i.test(message);
+      showToast(message, isSuccess ? "success" : "error");
+    });
   
   }
 

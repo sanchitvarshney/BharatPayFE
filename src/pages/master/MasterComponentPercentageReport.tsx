@@ -14,8 +14,20 @@ import { OverlayNoRowsTemplate } from "@/components/reusable/OverlayNoRowsTempla
 import { useAppDispatch, useAppSelector } from "@/hooks/useReduxHook";
 import { showToast } from "@/utils/toasterContext";
 import {
+  centerAlignedColumn,
+  leftAlignedColumn,
+  rightAlignedColumn,
+} from "@/utils/agGridAlignUtils";
+import {
+  extractCellKey,
+  extractCellText,
+  getStatusTone,
+  ReportStatusCellRenderer,
+  STATUS_TONE_SX,
+  TONE_ORDER,
+} from "./componentReportShared";
+import {
   ColDef,
-  ICellRendererParams,
   IRowNode,
   SelectionChangedEvent,
 } from "@ag-grid-community/core";
@@ -54,26 +66,6 @@ const deviceTypeOptions: {
   { label: "Swipe Machine", value: "swipeMachine" },
 ];
 
-const extractCellText = (value: unknown): string => {
-  if (value && typeof value === "object") {
-    const obj = value as Record<string, unknown>;
-    return String(
-      obj.comp_name ?? obj.name ?? obj.label ?? obj.text ?? obj.value ?? "",
-    ).trim();
-  }
-  return String(value ?? "").trim();
-};
-
-const extractCellKey = (value: unknown): string => {
-  if (value && typeof value === "object") {
-    const obj = value as Record<string, unknown>;
-    return String(
-      obj.comp_key ?? obj.component_key ?? obj.key ?? obj.id ?? "",
-    ).trim();
-  }
-  return String(value ?? "").trim();
-};
-
 const formatReportValue = (
   value: unknown,
   type: ComponentPercentageReportHeaderType,
@@ -100,109 +92,6 @@ const formatReportValue = (
   return String(value);
 };
 
-type StatusTone = "success" | "warning" | "danger" | "neutral";
-
-const STATUS_TONE_SX: Record<StatusTone, Record<string, string>> = {
-  success: {
-    color: "#047857",
-    backgroundColor: "#ecfdf5",
-    borderColor: "#a7f3d0",
-  },
-  warning: {
-    color: "#b45309",
-    backgroundColor: "#fffbeb",
-    borderColor: "#fde68a",
-  },
-  danger: {
-    color: "#b91c1c",
-    backgroundColor: "#fef2f2",
-    borderColor: "#fecaca",
-  },
-  neutral: {
-    color: "#475569",
-    backgroundColor: "#f8fafc",
-    borderColor: "#e2e8f0",
-  },
-};
-
-const getStatusTone = (value: string): StatusTone => {
-  const normalized = value.trim().toLowerCase();
-
-  if (
-    [
-      "ok",
-      "available",
-      "sufficient",
-      "success",
-      "in stock",
-      "instock",
-      "enough",
-    ].includes(normalized)
-  ) {
-    return "success";
-  }
-  if (
-    ["low", "warning", "partial", "moderate", "reorder"].includes(normalized)
-  ) {
-    return "warning";
-  }
-  if (
-    [
-      "short",
-      "shortage",
-      "purchase",
-      "required",
-      "error",
-      "critical",
-      "out of stock",
-    ].includes(normalized)
-  ) {
-    return "danger";
-  }
-  return "neutral";
-};
-
-const ReportStatusCellRenderer: React.FC<
-  ICellRendererParams<ComponentPercentageReportItem>
-> = ({ value }) => {
-  if (value === null || value === undefined || value === "") {
-    return <span className="text-slate-400">-</span>;
-  }
-
-  const label = String(value);
-  const tone = getStatusTone(label);
-
-  return (
-    <span className="flex h-full items-center py-[2px]">
-      <Chip
-        label={label}
-        size="small"
-        variant="outlined"
-        sx={{
-          height: "auto",
-          minHeight: 22,
-          maxWidth: "100%",
-          fontSize: 12,
-          fontWeight: 600,
-          lineHeight: "16px",
-          borderRadius: "11px",
-          border: "1px solid",
-          textTransform: "capitalize",
-          "& .MuiChip-label": {
-            pl: 0.75,
-            pr: 1,
-            py: "3px",
-            whiteSpace: "normal",
-            overflowWrap: "anywhere",
-          },
-          "& .MuiChip-icon": { mr: 0 },
-          ...STATUS_TONE_SX[tone],
-        }}
-      />
-    </span>
-  );
-};
-
 const COLUMN_WIDTHS: Record<string, number> = {
   sr_no: 80,
   component: 220,
@@ -217,7 +106,9 @@ const buildReportColumnDefs = (
 ): ColDef<ComponentPercentageReportItem>[] =>
   headers.map((header) => {
     const columnWidth = COLUMN_WIDTHS[header.key] ?? DEFAULT_COLUMN_WIDTH;
-    const isLeftAligned = LEFT_ALIGNED_KEYS.has(header.key);
+    const alignment = LEFT_ALIGNED_KEYS.has(header.key)
+      ? leftAlignedColumn
+      : rightAlignedColumn;
     const column: ColDef<ComponentPercentageReportItem> = {
       headerName: header.label,
       colId: header.key,
@@ -228,14 +119,14 @@ const buildReportColumnDefs = (
       headerClass: [
         "[&_.ag-header-cell-text]:text-[11px]",
         "[&_.ag-header-cell-text]:font-bold",
-        ...(isLeftAligned ? [] : ["ag-right-aligned-header"]),
+        alignment.headerClass,
       ],
       cellStyle: {
+        ...alignment.cellStyle,
         lineHeight: "20px",
         paddingTop: 8,
         paddingBottom: 8,
         fontSize: 12,
-        textAlign: isLeftAligned ? "left" : "right",
       },
       pinned:
         header.key === "status" || header.key === "sr_no" ? "left" : undefined,
@@ -289,8 +180,6 @@ type GeneratedParams = {
   skuText: string;
   totalDevice: number;
 };
-
-const TONE_ORDER: StatusTone[] = ["danger", "warning", "success", "neutral"];
 
 const MasterComponentPercentageReport: React.FC = () => {
   const dispatch = useAppDispatch();
@@ -411,10 +300,11 @@ const MasterComponentPercentageReport: React.FC = () => {
         resizable: false,
         lockPosition: true,
         suppressMovable: true,
+        headerClass: centerAlignedColumn.headerClass,
         cellStyle: {
+          ...centerAlignedColumn.cellStyle,
           display: "flex",
           alignItems: "center",
-          justifyContent: "center",
         },
       },
       ...buildReportColumnDefs(reportHeaders ?? []),
@@ -551,7 +441,7 @@ const MasterComponentPercentageReport: React.FC = () => {
                 fontWeight={600}
                 className="text-slate-700 leading-tight"
               >
-                Component Percentage Report
+                Raw Material Planning
               </Typography>
               <Typography fontSize={12} className="text-slate-500">
                 Estimate component requirements for a production quantity
