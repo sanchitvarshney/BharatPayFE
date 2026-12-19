@@ -48,8 +48,8 @@ export const toNum = (value?: string | number | null) => {
   return Number.isFinite(n) ? n : 0;
 };
 
-export const money = (value: number) =>
-  value.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+export const money = (value?: number | null) =>
+  (Number.isFinite(value) ? (value as number) : 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 export const parseDueDate = (value?: string): Dayjs | null => {
   if (!value) return null;
@@ -96,11 +96,11 @@ export const toRow = (item: ComponentPoItem): ComponentRow => {
   };
 };
 
-export const rowTaxable = (row: ComponentRow) => Number(row.qty || 0) * Number(row.rate || 0);
+export const rowTaxable = (row: ComponentRow) => toNum(row.qty) * toNum(row.rate);
 
 export const rowGst = (row: ComponentRow) => {
   const taxable = rowTaxable(row);
-  const rate = Number(row.gstRate || 0);
+  const rate = toNum(row.gstRate);
   if (row.gstType === "L") {
     const half = (taxable * rate) / 200;
     return { cgst: half, sgst: half, igst: 0 };
