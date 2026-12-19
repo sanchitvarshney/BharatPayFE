@@ -11,6 +11,8 @@ import {
   InsertComponentPercentageResponse,
   PoHistoryPayload,
   PoHistoryResponse,
+  SkuBomReportPayload,
+  SkuBomReportResponse,
 } from "./componentPercentageType";
 
 const initialState: ComponentPercentageState = {
@@ -23,6 +25,9 @@ const initialState: ComponentPercentageState = {
   fetchLoading: false,
   insertLoading: false,
   reportLoading: false,
+  skuBomData: null,
+  skuBomHeaders: null,
+  skuBomLoading: false,
 };
 
 export const fetchMasterComponentPercentageAsync = createAsyncThunk<
@@ -53,6 +58,14 @@ export const fetchComponentPercentageReportAsync = createAsyncThunk<
     sku: payload.sku,
   });
   const response = await axiosInstance.get(`componentPercentage/report?${params.toString()}`);
+  return response;
+});
+
+export const fetchSkuBomReportAsync = createAsyncThunk<
+  AxiosResponse<SkuBomReportResponse>,
+  SkuBomReportPayload
+>("componentPercentage/skuBomReport", async (payload) => {
+  const response = await axiosInstance.post("componentPercentage/sku-bom-report", payload);
   return response;
 });
 
@@ -103,6 +116,19 @@ const componentPercentageSlice = createSlice({
       })
       .addCase(fetchComponentPercentageReportAsync.rejected, (state) => {
         state.reportLoading = false;
+      })
+      .addCase(fetchSkuBomReportAsync.pending, (state) => {
+        state.skuBomLoading = true;
+      })
+      .addCase(fetchSkuBomReportAsync.fulfilled, (state, action) => {
+        state.skuBomLoading = false;
+        if (action.payload.data.success) {
+          state.skuBomHeaders = action.payload.data.headers ?? [];
+          state.skuBomData = action.payload.data.data ?? [];
+        }
+      })
+      .addCase(fetchSkuBomReportAsync.rejected, (state) => {
+        state.skuBomLoading = false;
       })
       .addCase(fetchPoHistoryAsync.pending, (state) => {
         state.poHistoryLoading = true;
