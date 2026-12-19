@@ -260,6 +260,35 @@ const WrongDeviceMin: React.FC = () => {
       return;
     }
 
+  
+    const missingRemarkRow = combinedRowData.findIndex(
+      (row) => !String(row.remark ?? "").trim(),
+    );
+    if (missingRemarkRow !== -1) {
+      showToast(`Please select a remark for row ${missingRemarkRow + 1}`, "error");
+      return;
+    }
+
+    // Rows sharing the same AWB must each have a Unique Number
+    const awbCount = new Map<string, number>();
+    combinedRowData.forEach((row) => {
+      const awb = String(row.awbNo ?? "").trim().toLowerCase();
+      if (awb) awbCount.set(awb, (awbCount.get(awb) ?? 0) + 1);
+    });
+    const missingUniqueRow = combinedRowData.findIndex((row) => {
+      const awb = String(row.awbNo ?? "").trim().toLowerCase();
+      return (
+        !!awb && (awbCount.get(awb) ?? 0) > 1 && !String(row.uniqueNo ?? "").trim()
+      );
+    });
+    if (missingUniqueRow !== -1) {
+      showToast(
+        `AWB "${combinedRowData[missingUniqueRow].awbNo}" is used in multiple rows. Please enter a Unique Number for row ${missingUniqueRow + 1}`,
+        "error",
+      );
+      return;
+    }
+
     const uniqueValues = combinedRowData
       .map((row) => row.uniqueNo?.trim())
       .filter(Boolean);
@@ -324,7 +353,9 @@ const WrongDeviceMin: React.FC = () => {
         }, 0);
 
         event.preventDefault();
-      } catch (error) {}
+      } catch (error) {
+        // Handle error if needed
+      }
     }
   };
 
