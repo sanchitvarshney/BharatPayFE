@@ -25,7 +25,6 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "antd";
 import { QrCodeScanner } from "@mui/icons-material";
-import { showToast } from "@/utils/toasterContext";
 
 const remarkOptions = [
   "Paytm Speaker",
@@ -57,38 +56,12 @@ const RemarkCellRenderer: React.FC<any> = ({
     }
   }, [showCustomInput]);
 
-  const normalizeValue = (value: any) =>
-    (typeof value === "string" ? value : String(value ?? ""))
-      .trim()
-      .toLowerCase();
-
-  const hasDuplicateRemarkForSameAwb = (remarkValue: string) => {
-    const currentAwb = normalizeValue(data?.awbNo);
-    const currentRemark = normalizeValue(remarkValue);
-
-    if (!currentAwb || !currentRemark) return false;
-
-    return rowData.some((row: any) => {
-      if (row.id === data.id) return false;
-      const rowAwb = normalizeValue(row?.awbNo);
-      const rowRemark = normalizeValue(row?.remark);
-      return rowAwb === currentAwb && rowRemark === currentRemark;
-    });
-  };
-
   const handleRemarkSelect = (selectedValue: string) => {
     if (selectedValue === "__CUSTOM__") {
       setShowCustomInput(true);
       return;
     }
 
-    if (hasDuplicateRemarkForSameAwb(selectedValue)) {
-      showToast(
-        `The remark "${selectedValue}" already used for this AWB.`,
-        "error",
-      );
-      return;
-    }
 
     const updatedRowData = Array.isArray(rowData)
       ? rowData.map((row: any) =>
@@ -109,13 +82,6 @@ const RemarkCellRenderer: React.FC<any> = ({
   };
 
   const handleCustomRemarkSubmit = () => {
-    if (hasDuplicateRemarkForSameAwb(customRemark)) {
-      showToast(
-        `The remark "${customRemark.trim()}" already used for this AWB.`,
-        "error",
-      );
-      return;
-    }
     if (customRemark.trim()) {
       const updatedRowData = Array.isArray(rowData)
         ? rowData.map((row: any) =>
