@@ -260,12 +260,15 @@ const WrongDeviceMin: React.FC = () => {
       return;
     }
 
-  
     const missingRemarkRow = combinedRowData.findIndex(
-      (row) => !String(row.remark ?? "").trim(),
+      (row) =>
+        !String(row.serialNo ?? "").trim() && !String(row.remark ?? "").trim(),
     );
     if (missingRemarkRow !== -1) {
-      showToast(`Please select a remark for row ${missingRemarkRow + 1}`, "error");
+      showToast(
+        `Row ${missingRemarkRow + 1} has no Serial No. Please select a remark`,
+        "error",
+      );
       return;
     }
 
