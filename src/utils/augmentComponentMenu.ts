@@ -58,10 +58,12 @@ const normalizeComponentMenuNode = (item: Menu): Menu => {
     const materialItem = findMenuItemByUrl(item.children, COMPONENT_URL);
     const percentageItem = findMenuItemByUrl(item.children, PERCENTAGE_URL);
 
+    const otherChildren = (item.children ?? []).filter((child) => child.url !== COMPONENT_URL && child.url !== PERCENTAGE_URL);
+
     return {
       ...item,
       url: null,
-      children: [createMaterialMenuItem(item, materialItem), createPercentageMenuItem(item, percentageItem)],
+      children: [createMaterialMenuItem(item, materialItem), createPercentageMenuItem(item, percentageItem), ...otherChildren],
     };
   }
 
