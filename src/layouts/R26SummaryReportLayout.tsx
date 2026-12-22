@@ -9,10 +9,11 @@ import TrcHourlyReport from "@/pages/report/r26reports/TrcHourlyReport";
 import SoundboxHourlyReport from "@/pages/report/r26reports/SoundboxHourlyReport";
 import SwipeHourlyReport from "@/pages/report/r26reports/SwipeHourlyReport";
 import PreQcReport from "@/pages/report/r26reports/PreQcReport";
+import OqcReport from "@/pages/report/r26reports/OqcReport";
 import CleaningSummaryReport from "@/pages/report/r26reports/CleaningSummaryReport";
 import DispatchSummaryReport from "@/pages/report/r26reports/DispatchSummaryReport";
 
-type ViewMode = "trc" | "awb" | "qc" | "soundbox" | "swipe" | "preQc" | "cleaning" | "dispatch";
+type ViewMode = "trc" | "awb" | "qc" | "soundbox" | "swipe" | "preQc" | "cleaning" | "dispatch" | "oqc";
 
 const REPORTS: { value: ViewMode; label: string; icon: React.ElementType; render: () => React.ReactNode }[] = [
   { value: "awb", label: "AWB Scan", icon: ScanLine, render: () => <AwbscanReport /> },
@@ -21,6 +22,7 @@ const REPORTS: { value: ViewMode; label: string; icon: React.ElementType; render
   { value: "soundbox", label: "Soundbox Hourly", icon: Speaker, render: () => <SoundboxHourlyReport /> },
   { value: "swipe", label: "Swipe Hourly", icon: CreditCard, render: () => <SwipeHourlyReport /> },
   { value: "preQc", label: "Pre-QC", icon: ClipboardCheck, render: () => <PreQcReport /> },
+  { value: "oqc", label: "OQC", icon: ClipboardCheck, render: () => <OqcReport /> },
   { value: "cleaning", label: "Cleaning Summary", icon: Sparkles, render: () => <CleaningSummaryReport /> },
   { value: "dispatch", label: "Dispatch Summary", icon: Truck, render: () => <DispatchSummaryReport /> },
 ];

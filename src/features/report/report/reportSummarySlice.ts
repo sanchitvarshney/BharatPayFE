@@ -9,6 +9,7 @@ export type ReportDateKey =
   | "soundboxHourly"
   | "swipeHourly"
   | "preQc"
+  | "oqc"
   | "cleaningSummary"
   | "dispatchSummary";
 
@@ -26,6 +27,7 @@ const emptyByKey = <T,>(value: T) =>
     soundboxHourly: value,
     swipeHourly: value,
     preQc: value,
+    oqc: value,
     cleaningSummary: value,
     dispatchSummary: value,
   }) as Record<ReportDateKey, T>;
@@ -44,6 +46,8 @@ const initialState: any = {
   swipeHourlyReportLoading: false,
   preQcReport: null,
   preQcReportLoading: false,
+  oqcReport: null,
+  oqcReportLoading: false,
   cleaningSummaryReport: null,
   cleaningSummaryReportLoading: false,
   dispatchSummaryReport: null,
@@ -55,6 +59,7 @@ const initialState: any = {
     soundboxHourly: { ...emptyDateRange },
     swipeHourly: { ...emptyDateRange },
     preQc: { ...emptyDateRange },
+    oqc: { ...emptyDateRange },
     cleaningSummary: { ...emptyDateRange },
     dispatchSummary: { ...emptyDateRange },
   } as Record<ReportDateKey, ReportDateRange>,
@@ -89,7 +94,7 @@ const markRejected = (state: any, key: ReportDateKey, action: any) => {
 
 type ReportRange = { from: string; to: string };
 
-const createReportThunk = (type: string, endpoint: string) =>
+const createReportThunk = (type: string, endpoint: string, extraQuery = "") =>
   createAsyncThunk<
     AxiosResponse<any>,
     ReportRange,
@@ -97,7 +102,7 @@ const createReportThunk = (type: string, endpoint: string) =>
   >(type, async (range, { rejectWithValue }) => {
     try {
       return await axiosInstance.get(
-        `${endpoint}?start_date=${range.from}&end_date=${range.to}`,
+        `${endpoint}?start_date=${range.from}&end_date=${range.to}${extraQuery}`,
       );
     } catch (error: any) {
       return rejectWithValue(error?.response?.data ?? { message: error?.message });
@@ -136,8 +141,13 @@ export const getPreQcReport = createReportThunk(
   "/report/preQcMovementReport",
 );
 
-// Cleaning/dispatch summary APIs take fromDate/toDate as YYYY-MM-DD and reply
-// with `status` instead of `success`; normalize so the shared R26 helpers work.
+export const getOqcReport = createReportThunk(
+  "report/getOqcReport",
+  "/report/qcHourlyReport",
+  "&type=oqc",
+);
+
+
 const toIsoDate = (ddmmyyyy: string) => ddmmyyyy.split("-").reverse().join("-");
 
 const createIsoDateReportThunk = (type: string, endpoint: string) =>
@@ -283,6 +293,21 @@ const reportSummarySlice = createSlice({
       .addCase(getPreQcReport.rejected, (state, action) => {
         state.preQcReportLoading = false;
         markRejected(state, "preQc", action);
+      })
+      .addCase(getOqcReport.pending, (state) => {
+        state.oqcReportLoading = true;
+        markPending(state, "oqc");
+      })
+      .addCase(getOqcReport.fulfilled, (state: any, action) => {
+        state.oqcReportLoading = false;
+        if (action.payload.data.success) {
+          state.oqcReport = action.payload.data;
+        }
+        markFulfilled(state, "oqc", action);
+      })
+      .addCase(getOqcReport.rejected, (state, action) => {
+        state.oqcReportLoading = false;
+        markRejected(state, "oqc", action);
       })
       .addCase(getCleaningSummaryReport.pending, (state) => {
         state.cleaningSummaryReportLoading = true;
