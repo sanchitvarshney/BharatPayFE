@@ -38,17 +38,25 @@ import {
 const byLatestPurchase = (a: PurchaseRecord, b: PurchaseRecord) =>
   parseDmy(b.purchase_date) - parseDmy(a.purchase_date);
 
-const vendorRateKey = (record: PurchaseRecord) =>
-  `${record.vendor_id}-${record.rate}`;
+const cleanValue = (value?: string | null) => {
+  const text = value?.trim() ?? "";
+  return text === "--" ? "" : text;
+};
 
-// Latest purchase per vendor + rate, excluding the vendor of this request
+const vendorPurchaseKey = (record: PurchaseRecord) =>
+  JSON.stringify([
+    record.vendor_id,
+    record.rate,
+    cleanValue(record.brand).toLowerCase(),
+    cleanValue(record.specification).toLowerCase(),
+  ]);
+
 const getOtherVendors = (records: PurchaseRecord[] = []) => {
-  const latest = new Map<string, PurchaseRecord & { po_count: number }>();
+  const latest = new Map<string, PurchaseRecord>();
   [...records].sort(byLatestPurchase).forEach((record) => {
     if (record.is_current_vendor) return;
-    const existing = latest.get(vendorRateKey(record));
-    if (existing) existing.po_count += 1;
-    else latest.set(vendorRateKey(record), { ...record, po_count: 1 });
+    const key = vendorPurchaseKey(record);
+    if (!latest.has(key)) latest.set(key, record);
   });
   return [...latest.values()];
 };
@@ -103,7 +111,104 @@ const EmptyNote: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   </Box>
 );
 
+type BrandSpec = {
+  brand?: string | null;
+  specification?: string | null;
+};
 
+const isSameValue = (a?: string | null, b?: string | null) =>
+  cleanValue(a) !== "" &&
+  cleanValue(a).toLowerCase() === cleanValue(b).toLowerCase();
+
+const BrandSpecFields: React.FC<BrandSpec & { compareTo?: BrandSpec }> = ({
+  brand,
+  specification,
+  compareTo,
+}) => (
+  <Box sx={{ mt: 1 }}>
+    {[
+      { label: "Brand", value: brand, requested: compareTo?.brand },
+      {
+        label: "Specification",
+        value: specification,
+        requested: compareTo?.specification,
+      },
+    ].map(({ label, value, requested }) => {
+      const isMatch = isSameValue(value, requested);
+      return (
+        <Typography
+          key={label}
+          variant="body2"
+          color="text.secondary"
+          sx={{ wordBreak: "break-word" }}
+        >
+          {label}:{" "}
+          <Box
+            component="span"
+            sx={{
+              fontWeight: 600,
+              color: isMatch ? "success.main" : "text.primary",
+            }}
+          >
+            {cleanValue(value) || "--"}
+            {isMatch && " ✓ Same"}
+          </Box>
+        </Typography>
+      );
+    })}
+  </Box>
+);
+
+const RequestSummary: React.FC<{ item: RefreshApprovalItem }> = ({ item }) => {
+  const difference = Number(item.requested_rate) - Number(item.current_rate);
+  return (
+    <Box
+      sx={{
+        p: 2,
+        mb: 2,
+        borderRadius: 1,
+        bgcolor: "background.paper",
+        border: "1px solid",
+        borderColor: "divider",
+      }}
+    >
+      <Typography variant="subtitle2" fontWeight={600} sx={{ mb: 1 }}>
+        This Request
+      </Typography>
+      <Box sx={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 1 }}>
+        {[
+          { label: "Current rate", value: `₹ ${formatRate(item.current_rate)}` },
+          { label: "Requested rate", value: `₹ ${formatRate(item.requested_rate)}` },
+          {
+            label: "Difference",
+            value: `${difference > 0 ? "+" : ""}${formatRate(difference)}`,
+            color:
+              difference > 0
+                ? "error.main"
+                : difference < 0
+                  ? "success.main"
+                  : undefined,
+          },
+        ].map(({ label, value, color }) => (
+          <Box key={label} sx={{ minWidth: 0 }}>
+            <Typography variant="caption" color="text.secondary" component="div">
+              {label}
+            </Typography>
+            <Typography
+              variant="subtitle1"
+              fontWeight={700}
+              color={color}
+              sx={{ wordBreak: "break-word" }}
+            >
+              {value}
+            </Typography>
+          </Box>
+        ))}
+      </Box>
+      <BrandSpecFields brand={item.brand} specification={item.specification} />
+    </Box>
+  );
+};
 
 type RateRequest = {
   reqId: string;
@@ -140,8 +245,9 @@ const groupLogsByRequest = (logs: ComponentLog[] = []) => {
       entry.remarks = log.remarks;
     }
     entry.rate = log.rate;
-    entry.brand = log.brand || entry.brand;
-    entry.specification = log.specification || entry.specification;
+    entry.brand = cleanValue(log.brand) || entry.brand;
+    entry.specification =
+      cleanValue(log.specification) || entry.specification;
     requests.set(log.req_id, entry);
   });
   return [...requests.values()].sort((a, b) => latestTime(b) - latestTime(a));
@@ -151,7 +257,8 @@ const groupLogsByRequest = (logs: ComponentLog[] = []) => {
 const RateRequestCard: React.FC<{
   request: RateRequest;
   isCurrent: boolean;
-}> = ({ request, isCurrent }) => {
+  requested: BrandSpec;
+}> = ({ request, isCurrent, requested }) => {
   const chip = getStatusChip(request.status);
   const isPending = isPendingStatus(request.status);
   const remark = request.remarks?.trim();
@@ -192,73 +299,52 @@ const RateRequestCard: React.FC<{
         <Chip size="small" label={chip.label} color={chip.color} variant="outlined" />
       </Box>
 
-      <Box sx={{ mt: 0.75, display: "flex", flexDirection: "column", gap: 0.25 }}>
-        {request.requestedAt && (
-          <Typography variant="caption" color="text.secondary">
-            Requested · {formatDateTime(request.requestedAt)}
-          </Typography>
-        )}
-        {!isPending && (
-          <Typography variant="caption" color="text.secondary">
-            {chip.label}
-            {request.decidedBy ? ` by ${request.decidedBy}` : ""} ·{" "}
-            {formatDateTime(request.decidedAt)}
-          </Typography>
-        )}
-      </Box>
+      <Typography variant="caption" color="text.secondary" component="div">
+        {isPending
+          ? `Requested · ${formatDateTime(request.requestedAt)}`
+          : `${chip.label}${
+              request.decidedBy ? ` by ${request.decidedBy}` : ""
+            } · ${formatDateTime(request.decidedAt)}`}
+      </Typography>
 
-      {(request.brand || request.specification) && (
-        <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.75, mt: 1 }}>
-          {request.brand && (
-            <Chip
-              size="small"
-              variant="outlined"
-              label={`Brand: ${request.brand}`}
-              sx={{ maxWidth: "100%" }}
-            />
-          )}
-          {request.specification && (
-            <Chip
-              size="small"
-              variant="outlined"
-              label={`Spec: ${request.specification}`}
-              sx={{ maxWidth: "100%" }}
-            />
-          )}
-        </Box>
-      )}
+      <BrandSpecFields
+        brand={request.brand}
+        specification={request.specification}
+        compareTo={isCurrent ? undefined : requested}
+      />
 
       {remark && (
-        <Box
-          sx={{
-            mt: 1,
-            px: 1.25,
-            py: 0.75,
-            borderRadius: 1,
-            bgcolor: "#f5f6fa",
-          }}
+        <Typography
+          variant="body2"
+          color="text.secondary"
+          sx={{ wordBreak: "break-word" }}
         >
-          <Typography variant="caption" color="text.secondary" component="div">
-            APR/REJ Remark
-          </Typography>
-          <Typography variant="body2" sx={{ wordBreak: "break-word" }}>
-            {remark}
-          </Typography>
-        </Box>
+          Remark: {remark}
+        </Typography>
       )}
     </Box>
   );
 };
 
-const RateTimeline: React.FC<{ meta: ComponentMetaData; reqId: string }> = ({
-  meta,
-  reqId,
-}) => {
+const RateTimeline: React.FC<{
+  meta: ComponentMetaData;
+  reqId: string;
+  item: RefreshApprovalItem;
+}> = ({ meta, reqId, item }) => {
   const [visible, setVisible] = useState<number>(PAGE_SIZE);
 
   const requests = useMemo(
-    () => groupLogsByRequest(meta.component_logs),
-    [meta.component_logs],
+    () =>
+      groupLogsByRequest(meta.component_logs).map((request) =>
+        request.reqId === reqId
+          ? {
+              ...request,
+              brand: request.brand || item.brand,
+              specification: request.specification || item.specification,
+            }
+          : request,
+      ),
+    [meta.component_logs, reqId, item.brand, item.specification],
   );
 
   return (
@@ -293,6 +379,7 @@ const RateTimeline: React.FC<{ meta: ComponentMetaData; reqId: string }> = ({
                 key={request.reqId}
                 request={request}
                 isCurrent={request.reqId === reqId}
+                requested={item}
               />
             ))}
             {requests.length > visible && (
@@ -312,7 +399,8 @@ const RateTimeline: React.FC<{ meta: ComponentMetaData; reqId: string }> = ({
 
 const OtherVendors: React.FC<{
   meta: ComponentMetaData;
-}> = ({ meta }) => {
+  item: RefreshApprovalItem;
+}> = ({ meta, item }) => {
   const vendors = useMemo(
     () =>
       getOtherVendors(meta.other_vendors).sort(
@@ -333,38 +421,74 @@ const OtherVendors: React.FC<{
       ) : (
         <Box sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
           {vendors.map((vendor) => {
-        
-           
+            const isLowest = vendor.rate === vendors[0].rate;
+            const difference = vendor.rate - Number(item.requested_rate);
             return (
               <Box
-                key={vendorRateKey(vendor)}
+                key={vendorPurchaseKey(vendor)}
                 sx={{
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  gap: 1.5,
                   p: 1.5,
                   borderRadius: 1,
                   border: "1px solid",
-                  borderColor:  "divider",
+                  borderColor: "divider",
                   bgcolor: "background.paper",
                 }}
               >
-                <Box sx={{ minWidth: 0 }}>
-                  <Typography variant="body2" fontWeight={600} noWrap>
-                    {vendor.vendor_name}
-                  </Typography>
-                  <Typography variant="caption" color="text.secondary" component="div">
-                    Last PO {vendor.po_number} · {formatDmy(vendor.purchase_date)}
-                    {vendor.po_count > 1 ? ` · ${vendor.po_count} POs at this rate` : ""}
-                  </Typography>
+                <Box
+                  sx={{
+                    display: "flex",
+                    alignItems: "flex-start",
+                    justifyContent: "space-between",
+                    gap: 1.5,
+                  }}
+                >
+                  <Box sx={{ minWidth: 0 }}>
+                    <Typography
+                      variant="body2"
+                      fontWeight={600}
+                      sx={{ wordBreak: "break-word" }}
+                    >
+                      {vendor.vendor_name}
+                    </Typography>
+                    <Typography variant="caption" color="text.secondary" component="div">
+                      Last purchase · {formatDmy(vendor.purchase_date)}
+                    </Typography>
+                    {isLowest && (
+                      <Chip
+                        size="small"
+                        label="Lowest rate"
+                        color="success"
+                        sx={{ height: 20, fontSize: 11, mt: 0.5 }}
+                      />
+                    )}
+                  </Box>
+                  <Box sx={{ textAlign: "right", flexShrink: 0 }}>
+                    <Typography variant="subtitle1" fontWeight={700} sx={{ lineHeight: 1.2 }}>
+                      ₹ {formatRate(vendor.rate)}
+                    </Typography>
+                    <Typography
+                      variant="caption"
+                      color={
+                        difference < 0
+                          ? "success.main"
+                          : difference > 0
+                            ? "error.main"
+                            : "text.secondary"
+                      }
+                    >
+                      {difference === 0
+                        ? "Same rate"
+                        : `₹ ${formatRate(Math.abs(difference))} ${
+                            difference < 0 ? "cheaper" : "costlier"
+                          }`}
+                    </Typography>
+                  </Box>
                 </Box>
-                <Box sx={{ textAlign: "right", flexShrink: 0 }}>
-                  <Typography variant="body2" fontWeight={700}>
-                    ₹ {formatRate(vendor.rate)}
-                  </Typography>
-          
-                </Box>
+                <BrandSpecFields
+                  brand={vendor.brand}
+                  specification={vendor.specification}
+                  compareTo={item}
+                />
               </Box>
             );
           })}
@@ -439,8 +563,7 @@ const ComponentMetaDrawer: React.FC<Props> = ({
           </Box>
 
           <Box sx={{ flex: 1, overflowY: "auto", p: 2.5 }}>
-          
-
+            <RequestSummary item={item} />
             {loading ? (
               <Box sx={{ display: "flex", justifyContent: "center", py: 6 }}>
                 <CircularProgress size={28} />
@@ -453,13 +576,12 @@ const ComponentMetaDrawer: React.FC<Props> = ({
               <>
                 {lowestOther && lowestOther.rate < requestedRate && (
                   <Alert severity="success" sx={{ mb: 2 }}>
-                    {lowestOther.vendor_name} supplies this component at ₹{" "}
-                    {formatRate(lowestOther.rate)}, ₹{" "}
-                    {formatRate(requestedRate - lowestOther.rate)} less than the
-                    requested rate.
+                    Cheaper option: {lowestOther.vendor_name} at ₹{" "}
+                    {formatRate(lowestOther.rate)} (₹{" "}
+                    {formatRate(requestedRate - lowestOther.rate)} less)
                   </Alert>
                 )}
-                <RateTimeline key={item.part_code} meta={meta} reqId={reqId} />
+                <RateTimeline key={item.part_code} meta={meta} reqId={reqId} item={item} />
                 <Box
                   sx={{
                     p: 2,
@@ -469,7 +591,7 @@ const ComponentMetaDrawer: React.FC<Props> = ({
                     borderColor: "divider",
                   }}
                 >
-                  <OtherVendors meta={meta}  />
+                  <OtherVendors meta={meta} item={item} />
                 </Box>
               </>
             )}
