@@ -122,6 +122,8 @@ export type PurchaseRecord = {
   po_number: string;
   currency: string;
   purchase_date: string; // DD-MM-YYYY
+  brand?: string | null;
+  specification?: string | null;
 };
 
 export type ComponentMetaData = {
