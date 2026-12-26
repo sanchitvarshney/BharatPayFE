@@ -9,6 +9,7 @@ export type ReportDateKey =
   | "soundboxHourly"
   | "swipeHourly"
   | "preQc"
+  | "qcHourly"
   | "cleaningSummary"
   | "dispatchSummary";
 
@@ -26,6 +27,7 @@ const emptyByKey = <T,>(value: T) =>
     soundboxHourly: value,
     swipeHourly: value,
     preQc: value,
+    qcHourly: value,
     cleaningSummary: value,
     dispatchSummary: value,
   }) as Record<ReportDateKey, T>;
@@ -44,6 +46,8 @@ const initialState: any = {
   swipeHourlyReportLoading: false,
   preQcReport: null,
   preQcReportLoading: false,
+  qcHourlyReport: null,
+  qcHourlyReportLoading: false,
   cleaningSummaryReport: null,
   cleaningSummaryReportLoading: false,
   dispatchSummaryReport: null,
@@ -55,6 +59,7 @@ const initialState: any = {
     soundboxHourly: { ...emptyDateRange },
     swipeHourly: { ...emptyDateRange },
     preQc: { ...emptyDateRange },
+    qcHourly: { ...emptyDateRange },
     cleaningSummary: { ...emptyDateRange },
     dispatchSummary: { ...emptyDateRange },
   } as Record<ReportDateKey, ReportDateRange>,
@@ -136,8 +141,37 @@ export const getPreQcReport = createReportThunk(
   "/report/preQcMovementReport",
 );
 
-// Cleaning/dispatch summary APIs take fromDate/toDate as YYYY-MM-DD and reply
-// with `status` instead of `success`; normalize so the shared R26 helpers work.
+// OQC and LQC come from the same endpoint with a `type` param; fetch both
+// in parallel and return them together so one table can show them side by side.
+export const getQcHourlyReport = createAsyncThunk<
+  AxiosResponse<any>,
+  ReportRange,
+  { rejectValue: { message?: string } }
+>("report/getQcHourlyReport", async (range, { rejectWithValue }) => {
+  try {
+    const url = (type: string) =>
+      `/report/qcHourlyReport?start_date=${range.from}&end_date=${range.to}&type=${type}`;
+    const [oqcRes, lqcRes] = await Promise.all([
+      axiosInstance.get(url("oqc")),
+      axiosInstance.get(url("lqc")),
+    ]);
+    const oqc = oqcRes.data;
+    const lqc = lqcRes.data;
+    const success = !!oqc?.success && !!lqc?.success;
+    oqcRes.data = {
+      success,
+      message: success
+        ? "OQC & LQC hourly report retrieved successfully"
+        : (!oqc?.success ? oqc?.message : lqc?.message) || "The report could not be generated.",
+      oqc,
+      lqc,
+    };
+    return oqcRes;
+  } catch (error: any) {
+    return rejectWithValue(error?.response?.data ?? { message: error?.message });
+  }
+});
+
 const toIsoDate = (ddmmyyyy: string) => ddmmyyyy.split("-").reverse().join("-");
 
 const createIsoDateReportThunk = (type: string, endpoint: string) =>
@@ -283,6 +317,21 @@ const reportSummarySlice = createSlice({
       .addCase(getPreQcReport.rejected, (state, action) => {
         state.preQcReportLoading = false;
         markRejected(state, "preQc", action);
+      })
+      .addCase(getQcHourlyReport.pending, (state) => {
+        state.qcHourlyReportLoading = true;
+        markPending(state, "qcHourly");
+      })
+      .addCase(getQcHourlyReport.fulfilled, (state: any, action) => {
+        state.qcHourlyReportLoading = false;
+        if (action.payload.data.success) {
+          state.qcHourlyReport = action.payload.data;
+        }
+        markFulfilled(state, "qcHourly", action);
+      })
+      .addCase(getQcHourlyReport.rejected, (state, action) => {
+        state.qcHourlyReportLoading = false;
+        markRejected(state, "qcHourly", action);
       })
       .addCase(getCleaningSummaryReport.pending, (state) => {
         state.cleaningSummaryReportLoading = true;
