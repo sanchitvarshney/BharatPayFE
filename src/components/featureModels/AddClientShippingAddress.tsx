@@ -1,11 +1,11 @@
 import React from "react";
 import BootstrapStyleDialog from "../ui/BootstrapStyleDialog";
-import { Button, InputAdornment, TextField } from "@mui/material";
+import { Button, InputAdornment, MenuItem, TextField } from "@mui/material";
 import SelectCountry, { CountryData } from "../reusable/SelectCountry";
 import SelectState, { StateData } from "../reusable/SelectState";
 import { Controller, useForm } from "react-hook-form";
 import { Icons } from "../icons";
-import { AddShipToAddressPayload } from "@/features/master/client/clientType";
+import { AddShipToAddressPayload, CLIENT_FOR_OPTIONS, ClientFor } from "@/features/master/client/clientType";
 import { useAppDispatch, useAppSelector } from "@/hooks/useReduxHook";
 import { addShipToAddress, getClientAddressDetail } from "@/features/master/client/clientSlice";
 
@@ -15,6 +15,7 @@ type Props = {
   addressId: string;
 };
 type FormData2Type = {
+  shipToFor: ClientFor | "";
   shipToLabel: string;
   shipToCompany: string;
   shipToCountry: CountryData | null;
@@ -38,6 +39,7 @@ const AddClientShippingAddress: React.FC<Props> = ({ open, handleClose, addressI
   } = useForm<FormData2Type>({
     mode: "all",
     defaultValues: {
+      shipToFor: "",
       shipToLabel: "",
       shipToCompany: "",
       shipToCountry: null,
@@ -53,6 +55,7 @@ const AddClientShippingAddress: React.FC<Props> = ({ open, handleClose, addressI
   const onSubmit = (data: FormData2Type) => {
     const paylaod: AddShipToAddressPayload = {
       addressID: addressId,
+      for: data.shipToFor as ClientFor, // required by the form, never empty here
       shipToPincode: data.shipToPincode,
       shipToLabel: data.shipToLabel,
       shipToCompany: data.shipToCompany,
@@ -194,9 +197,22 @@ const AddClientShippingAddress: React.FC<Props> = ({ open, handleClose, addressI
                   },
                 }}
               />
+              <Controller
+                rules={{ required: "For is required" }}
+                control={control}
+                name="shipToFor"
+                render={({ field: { ref, ...field } }) => (
+                  <TextField {...field} inputRef={ref} select size="small" className="lg:col-span-2" error={!!errors.shipToFor} helperText={errors.shipToFor?.message} label="For" variant="filled">
+                    {CLIENT_FOR_OPTIONS.map((option) => (
+                      <MenuItem key={option.value} value={option.value}>
+                        {option.label}
+                      </MenuItem>
+                    ))}
+                  </TextField>
+                )}
+              />
               <div className="lg:col-span-2">
                 <TextField
-                
                   fullWidth
                   {...register("shipToAddress1", { required: "Address Line 1 is required" })}
                   error={!!errors.shipToAddress1}

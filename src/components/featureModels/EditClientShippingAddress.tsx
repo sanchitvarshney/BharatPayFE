@@ -1,11 +1,11 @@
 import React, { useEffect } from "react";
 import BootstrapStyleDialog from "../ui/BootstrapStyleDialog";
-import { Button, InputAdornment, TextField } from "@mui/material";
+import { Button, InputAdornment, MenuItem, TextField } from "@mui/material";
 import SelectCountry, { CountryData } from "../reusable/SelectCountry";
 import SelectState, { StateData } from "../reusable/SelectState";
 import { Controller, useForm } from "react-hook-form";
 import { Icons } from "../icons";
-import { UpdateShipToPayload } from "@/features/master/client/clientType";
+import { CLIENT_FOR_OPTIONS, ClientFor, UpdateShipToPayload } from "@/features/master/client/clientType";
 import { useAppDispatch, useAppSelector } from "@/hooks/useReduxHook";
 import { getClientAddressDetail, updateShipToDetail } from "@/features/master/client/clientSlice";
 
@@ -14,6 +14,7 @@ type Props = {
   handleClose: () => void;
 };
 type FormData2Type = {
+  shipToFor: ClientFor | "";
   shipToLabel: string;
   shipToCompany: string;
   shipToCountry: CountryData | null;
@@ -39,6 +40,7 @@ const EditClientShippingAddress: React.FC<Props> = ({ open, handleClose }) => {
   } = useForm<FormData2Type>({
     mode: "all",
     defaultValues: {
+      shipToFor: "",
       shipToLabel: "",
       shipToCompany: "",
       shipToCountry: null,
@@ -54,6 +56,7 @@ const EditClientShippingAddress: React.FC<Props> = ({ open, handleClose }) => {
   const onSubmit = (data: FormData2Type) => {
     const paylaod: UpdateShipToPayload = {
       shipCode: shipId || "",
+      for: data.shipToFor as ClientFor, // required by the form, never empty here
       shipToPincode: data.shipToPincode,
       shipToLabel: data.shipToLabel,
       shipToCompany: data.shipToCompany,
@@ -79,6 +82,7 @@ const EditClientShippingAddress: React.FC<Props> = ({ open, handleClose }) => {
     if (shipId && addressDetail) {
       const data = addressDetail?.data?.shippingAddress.find((items) => items.shipId === shipId);
       if (data) {
+        setValue("shipToFor", CLIENT_FOR_OPTIONS.find((option) => option.value === data.for)?.value ?? "");
         setValue("shipToLabel", data.label);
         setValue("shipToCompany", data.company || "");
         setValue("shipToPincode", data.pinCode);
@@ -221,6 +225,20 @@ const EditClientShippingAddress: React.FC<Props> = ({ open, handleClose }) => {
                     ),
                   },
                 }}
+              />
+              <Controller
+                rules={{ required: "For is required" }}
+                control={control}
+                name="shipToFor"
+                render={({ field: { ref, ...field } }) => (
+                  <TextField {...field} inputRef={ref} select size="small" className="lg:col-span-2" error={!!errors.shipToFor} helperText={errors.shipToFor?.message} label="For" variant="filled">
+                    {CLIENT_FOR_OPTIONS.map((option) => (
+                      <MenuItem key={option.value} value={option.value}>
+                        {option.label}
+                      </MenuItem>
+                    ))}
+                  </TextField>
+                )}
               />
               <div className="lg:col-span-2">
                 <TextField

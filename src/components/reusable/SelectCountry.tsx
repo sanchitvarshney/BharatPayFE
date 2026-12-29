@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { Autocomplete, CircularProgress, TextField } from "@mui/material";
 import useDebounce from "@/hooks/useDebounce";
 import axiosInstance from "@/api/axiosInstance";
+import { sharedRequest } from "@/utils/sharedRequest";
 
 export type CountryData = {
   text: string;
@@ -20,6 +21,14 @@ type Props = {
   size?: "small" | "medium";
 };
 
+const requestCountries = async (endpoint: string): Promise<CountryData[]> => {
+  const response = await axiosInstance.get(endpoint);
+  return response.data.data || [];
+};
+
+// The full list is shared by every country field on the page.
+const getAllCountries = sharedRequest(() => requestCountries("/backend/country"));
+
 const SelectCountry: React.FC<Props> = ({ value, onChange, label = "Search Country", width = "100%", error, helperText, required = false, varient = "outlined", size = "medium" }) => {
   const [inputValue, setInputValue] = useState("");
   const debouncedInputValue = useDebounce(inputValue, 300);
@@ -29,9 +38,7 @@ const SelectCountry: React.FC<Props> = ({ value, onChange, label = "Search Count
   const fetchCountries = async (query: string | null) => {
     setLoading(true);
     try {
-      const endpoint = query ? `/backend/country?search=${query}` : `/backend/country`;
-      const response = await axiosInstance.get(endpoint);
-      setCountryList(response.data.data);
+      setCountryList(query ? await requestCountries(`/backend/country?search=${query}`) : await getAllCountries());
     } catch (error) {
       console.error("Error fetching countries:", error);
     } finally {

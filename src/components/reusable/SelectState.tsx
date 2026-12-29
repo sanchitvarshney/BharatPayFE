@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Autocomplete, CircularProgress, TextField } from "@mui/material";
 import axiosInstance from "@/api/axiosInstance";
+import { sharedRequest } from "@/utils/sharedRequest";
 
 export type StateData = {
   Name: string;
@@ -27,6 +28,15 @@ type Props = {
   disabled?: boolean;
 };
 
+const getAllStates = sharedRequest(async () => {
+  const response = await axiosInstance.get<StateApiResponse>(`/backend/stateCode`);
+  if (!response.data.success) {
+    console.warn("Failed to fetch states:", response.data.message);
+    return [];
+  }
+  return response.data.data || [];
+});
+
 const SelectState: React.FC<Props> = ({ value, onChange, label = "Select State", width = "100%", error, helperText, varient = "outlined", required = false, size = "medium", disabled = false }) => {
   const [stateList, setStateList] = useState<StateData[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
@@ -35,13 +45,7 @@ const SelectState: React.FC<Props> = ({ value, onChange, label = "Select State",
   const fetchStates = async () => {
     setLoading(true);
     try {
-      const response = await axiosInstance.get<StateApiResponse>(`/backend/stateCode`);
-      if (response.data.success) {
-        setStateList(response.data.data||[]);
-      } else {
-        setStateList([]);
-        console.warn("Failed to fetch states:", response.data.message);
-      }
+      setStateList(await getAllStates());
     } catch (error) {
       console.error("Error fetching states:", error);
     } finally {
@@ -55,6 +59,8 @@ const SelectState: React.FC<Props> = ({ value, onChange, label = "Select State",
 
   return (
     <Autocomplete
+      // Retry if the first load failed.
+      onFocus={() => stateList.length === 0 && !loading && fetchStates()}
       value={value}
       size={size}
       options={stateList || []}

@@ -8,6 +8,7 @@ import { IconButton } from "@mui/material";
 import { Icons } from "@/components/icons";
 import MuiTooltip from "@/components/reusable/MuiTooltip";
 import { setShipId } from "@/features/master/client/clientSlice";
+import { getClientForLabel } from "@/features/master/client/clientType";
 import EditClientShippingAddress from "@/components/featureModels/EditClientShippingAddress";
 
 const MasterClientBranchShippingDetailTable: React.FC = () => {
@@ -33,6 +34,14 @@ const MasterClientBranchShippingDetailTable: React.FC = () => {
     {
       headerName: "Label",
       field: "label",
+      sortable: true,
+      filter: true,
+      resizable: true,
+    },
+    {
+      headerName: "For",
+      colId: "for",
+      valueGetter: (params) => getClientForLabel(params.data?.for),
       sortable: true,
       filter: true,
       resizable: true,
