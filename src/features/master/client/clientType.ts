@@ -1,5 +1,16 @@
+export type ClientFor = "CUSTOMER" | "COMPANY" | "BOTH";
+
+export const CLIENT_FOR_OPTIONS: { value: ClientFor; label: string }[] = [
+  { value: "CUSTOMER", label: "Customer" },
+  { value: "COMPANY", label: "Company" },
+  { value: "BOTH", label: "Both" },
+];
+
+export const getClientForLabel = (value?: string | null) => CLIENT_FOR_OPTIONS.find((option) => option.value === value)?.label ?? value ?? "";
+
 export type CraeteClientPayload = {
   name: string;
+  for: ClientFor;
   gst: string;
   country: string;
   state: string;
@@ -133,6 +144,7 @@ type AddressDetail = {
   insertedAt: string; // This includes "Invalid date", so could use stricter validation if needed
   label: string;
   company?: string; // Optional as it appears only in shippingAddress
+  for?: string; // Optional as it appears only in shippingAddress
   panno?: string; // Optional as it appears only in shippingAddress
   city?: string;
 };
@@ -167,6 +179,7 @@ export type DispatchFromDetailApiResponse = {
 
 export type AddShipToAddressPayload = {
   addressID: string;
+  for: ClientFor;
   shipToPincode: string;
   shipToLabel: string;
   shipToCompany: string;
@@ -203,6 +216,7 @@ export type AddBranchPayload = {
 
 export type UpdateShipToPayload = {
   shipCode: string;
+  for: ClientFor;
   shipToPincode: string; // Pincode as a string for flexibility (e.g., leading zeros in some countries)
   shipToLabel: string;
   shipToCompany: string;

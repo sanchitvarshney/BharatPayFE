@@ -9,6 +9,7 @@ import MasterClientBranchShippingDetailTable from "@/table/master/MasterClientBr
 import { Icons } from "@/components/icons";
 import { useAppDispatch, useAppSelector } from "@/hooks/useReduxHook";
 import { getClientAddressDetail } from "@/features/master/client/clientSlice";
+import { getClientForLabel } from "@/features/master/client/clientType";
 import { Tooltip } from "@mui/material";
 import * as XLSX from "xlsx";
 
@@ -44,6 +45,7 @@ const ShippingAddressDetail: React.FC<Props> = ({
       shippingAddress.map((item: any, index: number) => ({
         "#": index + 1,
         Label: item?.label,
+        For: getClientForLabel(item?.for),
         GST: item?.gst,
         "PAN No.": item?.panno,
         Company: item?.company,

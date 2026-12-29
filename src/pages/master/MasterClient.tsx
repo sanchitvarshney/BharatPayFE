@@ -6,7 +6,7 @@ import Typography from "@mui/material/Typography";
 import CloseIcon from "@mui/icons-material/Close";
 import Slide from "@mui/material/Slide";
 import { TransitionProps } from "@mui/material/transitions";
-import { FormControlLabel, InputAdornment, Switch, TextField, Tooltip } from "@mui/material";
+import { FormControlLabel, InputAdornment, MenuItem, Switch, TextField, Tooltip } from "@mui/material";
 import GroupsIcon from "@mui/icons-material/Groups";
 import BadgeIcon from "@mui/icons-material/Badge";
 import ReceiptLongIcon from "@mui/icons-material/ReceiptLong";
@@ -24,7 +24,7 @@ import { Controller, useForm } from "react-hook-form";
 import SelectState, { StateData } from "@/components/reusable/SelectState";
 import MasterClientDetailTable from "@/table/master/MasterClientDetailTable";
 import SelectCountry, { CountryData } from "@/components/reusable/SelectCountry";
-import { CraeteClientPayload } from "@/features/master/client/clientType";
+import { CLIENT_FOR_OPTIONS, ClientFor, CraeteClientPayload } from "@/features/master/client/clientType";
 import { createClient, getClient } from "@/features/master/client/clientSlice";
 import { showToast } from "@/utils/toasterContext";
 
@@ -39,6 +39,7 @@ const Transition = React.forwardRef(function Transition(
 
 type FormData2Type = {
   clientName: string;
+  clientFor: ClientFor | "";
   salesPersonName: string;
   gstNumber: string;
   panNumber: string;
@@ -73,6 +74,7 @@ type FormData2Type = {
 
 const defaultValues: FormData2Type = {
   clientName: "",
+  clientFor: "",
   salesPersonName: "",
   gstNumber: "",
   panNumber: "",
@@ -213,6 +215,7 @@ const MasterClient: React.FC = () => {
     const t = (s: string) => (s ?? "").trim();
     const payload: CraeteClientPayload = {
       name: t(data.clientName),
+      for: data.clientFor as ClientFor, 
       gst: data.gstNumber,
       country: data.country?.code.toString() || "",
       state: data.state?.Code || "",
@@ -540,7 +543,20 @@ const MasterClient: React.FC = () => {
                   />
                   {digitField("shipToPincode", "Pincode", PIN_RE, "Enter a valid 6-digit pincode", 6, <Icons.tag />, shipLocked)}
                   {upperField("shipToGst", "GST Number", GST_RE, "07ABCDE1234F1Z5", true, shipLocked)}
-                  <div className="hidden xl:block" />
+                  <Controller
+                    name="clientFor"
+                    control={control}
+                    rules={{ required: "For is required" }}
+                    render={({ field: { ref, ...field } }) => (
+                      <TextField {...field} inputRef={ref} select required fullWidth label="For" error={!!errors.clientFor} helperText={errors.clientFor?.message}>
+                        {CLIENT_FOR_OPTIONS.map((option) => (
+                          <MenuItem key={option.value} value={option.value}>
+                            {option.label}
+                          </MenuItem>
+                        ))}
+                      </TextField>
+                    )}
+                  />
                   <TextField
                     className="md:col-span-2 xl:col-span-3"
                     required
